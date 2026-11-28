@@ -8,6 +8,13 @@
  */
 import { BOARD_APP_LOGIN, type Status } from "./board-definition.js";
 import { BoardError, namesOf, nodesOf, ownerAndName } from "./board-request.js";
+import {
+  openClosingPullRequests,
+  PULL_REQUEST_FIELDS,
+  readOpenPullRequestsIntoNext,
+  type ClosingPullRequest,
+  type OpenPullRequestsIntoNext,
+} from "./closing-pull-requests.js";
 import { readNodes } from "./github-graphql.js";
 import type { GitHubApi } from "./repo-settings.js";
 import { isRecord } from "./unknown.js";
@@ -22,15 +29,12 @@ export interface IssueRef {
 export const issueKey = ({ repository, number }: IssueRef): string =>
   `${repository}#${String(number)}`;
 
-/** A pull request that references an issue as closed by it, as the issue's fragment answers it. */
-export interface BoardPullRequest {
-  number: number;
-  /** `OPEN`, `CLOSED` or `MERGED`: merged ones come back too, and only `OPEN` counts. */
-  state: string;
-  draft: boolean;
-  /** The author's login; `null` for a deleted account. */
-  author: string | null;
-}
+/**
+ * A Closing pull request of an issue (GLOSSARY.md), as
+ * `closing-pull-requests.ts` answers it: into the default branch or into
+ * `next`, of the issue's own repository.
+ */
+export type BoardPullRequest = ClosingPullRequest;
 
 /** A sub-issue, as the parent's fragment answers it. */
 export interface SubIssue extends IssueRef {
@@ -66,6 +70,7 @@ export interface BoardIssue extends IssueRef {
   labels: readonly string[];
   assignees: readonly string[];
   parent: ParentIssue | null;
+  /** Its open Closing pull requests, ready and draft. */
   pullRequests: readonly BoardPullRequest[];
   /** The count of its open blockers. */
   blockedBy: number;
@@ -169,9 +174,9 @@ export const PARENT_RULE_ORDER: readonly Status[] = [
 
 /**
  * The Status of `issue` by the rules of ADR 0016, precedence top-down, the
- * first that matches: Done, the issue is closed; In review, an open pull
- * request that is not a draft closes it, read from the pull request's own
- * state (a merged one comes back too and does not count); In progress, it
+ * first that matches: Done, the issue is closed; In review, an open Closing
+ * pull request that is not a draft, read from the pull request's own state
+ * (a merged one does not count); In progress, it
  * has an assignee, the Claim (a draft keeps it here); the parent rule, it
  * has open sub-issues: the highest of their values by `PARENT_RULE_ORDER`,
  * each by these rules in turn, so a map takes its specs' highest and a spec
@@ -194,7 +199,7 @@ function highestStatus(
 ): Status {
   if (issue.state === "CLOSED") return "Done";
   if (
-    issue.pullRequests.some(({ state, draft }) => state === "OPEN" && !draft)
+    issue.pullRequests.some(({ state, draft }) => state === "open" && !draft)
   ) {
     return "In review";
   }
@@ -227,12 +232,13 @@ function highestStatus(
  * An issue as the reconcile reads it, everything the Status rules and the
  * archive rule look at; the parent and the sub-issues carry their
  * repository, since a ticket of the Template may be the child of a library
- * spec. `closedByPullRequestsReferences(includeClosedPrs: false)` still
- * returns merged pull requests, so In review is read from each pull
- * request's own `state`, never from the presence of a reference. The
- * Issue status is not read here: it is a preview, and a field GitHub
- * changes must not fail this fragment, which the reconcile reads too
- * (`readIssueStatuses`).
+ * spec. `closedByPullRequestsReferences` is GitHub's link, which holds
+ * the Closing pull requests into the default branch alone, read with the
+ * fields `openClosingPullRequests` reads (`includeClosedPrs: false` still
+ * returns merged ones, which it leaves out); those into `next` come from
+ * `readOpenPullRequestsIntoNext` (`readIssue`). The Issue status is not
+ * read here: it is a preview, and a field GitHub changes must not fail
+ * this fragment, which the reconcile reads too (`readIssueStatuses`).
  */
 export const BOARD_ISSUE_FRAGMENT = `fragment BoardIssue on Issue {
   id number state updatedAt
@@ -241,7 +247,7 @@ export const BOARD_ISSUE_FRAGMENT = `fragment BoardIssue on Issue {
   labels(first: 30) { nodes { name } }
   assignees(first: 10) { nodes { login } }
   parent { id number repository { nameWithOwner } labels(first: 30) { nodes { name } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: false) { nodes { number isDraft state author { __typename login } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: false) { nodes { ${PULL_REQUEST_FIELDS} } }
   issueDependenciesSummary { blockedBy }
   subIssues(first: 100) { nodes { id number state repository { nameWithOwner } } }
 }`;
@@ -270,8 +276,16 @@ export function readRef(node: unknown): IssueRef | undefined {
   return { repository: node.repository.nameWithOwner, number: node.number };
 }
 
-/** A node of the `BoardIssue` fragment, or `undefined` when it is not one. */
-export function readIssue(node: unknown): BoardIssue | undefined {
+/**
+ * A node of the `BoardIssue` fragment, or `undefined` when it is not one;
+ * its pull requests are its open Closing pull requests, from GitHub's
+ * links and from `intoNext`, the open pull requests into `next` read of
+ * its repository (`openClosingPullRequests`).
+ */
+export function readIssue(
+  node: unknown,
+  intoNext: readonly OpenPullRequestsIntoNext[],
+): BoardIssue | undefined {
   const ref = readRef(node);
   if (
     ref === undefined ||
@@ -304,24 +318,10 @@ export function readIssue(node: unknown): BoardIssue | undefined {
               "name",
             ),
           },
-    pullRequests: nodesOf(node.closedByPullRequestsReferences).flatMap(
-      (pullRequest) =>
-        isRecord(pullRequest) &&
-        typeof pullRequest.number === "number" &&
-        typeof pullRequest.state === "string"
-          ? [
-              {
-                number: pullRequest.number,
-                state: pullRequest.state,
-                draft: pullRequest.isDraft === true,
-                author:
-                  isRecord(pullRequest.author) &&
-                  typeof pullRequest.author.login === "string"
-                    ? pullRequest.author.login
-                    : null,
-              },
-            ]
-          : [],
+    pullRequests: openClosingPullRequests(
+      ref,
+      nodesOf(node.closedByPullRequestsReferences),
+      intoNext,
     ),
     blockedBy:
       isRecord(node.issueDependenciesSummary) &&
@@ -339,10 +339,16 @@ export function readIssue(node: unknown): BoardIssue | undefined {
   };
 }
 
-/** The open issues of `repository` (`owner/name`), bots included, oldest first. */
+/**
+ * The open issues of `repository` (`owner/name`), bots included, oldest
+ * first, each with its open Closing pull requests: those into `next` from
+ * `intoNext`, which the reconcile reads once for its items and its issues,
+ * else from the repository's own, read here, as `board:labels` does.
+ */
 export async function readOpenIssues(
   api: GitHubApi,
   repository: string,
+  intoNext?: readonly OpenPullRequestsIntoNext[],
 ): Promise<BoardIssue[]> {
   const nodes = await readNodes(
     api,
@@ -350,8 +356,10 @@ export async function readOpenIssues(
     ownerAndName(repository),
     ["repository", "issues"],
   );
+  const pulls =
+    intoNext ?? (await readOpenPullRequestsIntoNext(api, [repository]));
   return nodes.map((node) => {
-    const issue = readIssue(node);
+    const issue = readIssue(node, pulls);
     if (issue === undefined) {
       throw new BoardError(
         `OpenIssues answered an issue of ${repository} without its fields.`,

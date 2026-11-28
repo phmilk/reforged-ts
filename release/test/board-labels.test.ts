@@ -166,7 +166,7 @@ describe("planIssueStatuses", () => {
     ["Blocked", { blockedBy: 1, labels: ["ready-for-agent"] }, "Todo"],
     ["Ready", { labels: ["ready-for-agent"] }, "Todo"],
     ["In progress", { assignees: ["alice"] }, "In progress"],
-    ["In review", { pullRequests: [pullRequest("OPEN")] }, "In review"],
+    ["In review", { pullRequests: [pullRequest("open")] }, "In review"],
   ] satisfies [Status, Partial<BoardIssue>, string][])(
     "gives an open issue whose Status is %s the Issue status its Status maps to",
     (status, more, expected) => {
@@ -345,7 +345,7 @@ describe("planIssueStatuses", () => {
 });
 
 describe("readLabelState", () => {
-  it("reads the open issues of both repositories and the ids of the two labels in each; a missing label is absent", async () => {
+  it("reads the open issues of both repositories, with their open Closing pull requests, and the ids of the two labels in each; a missing label is absent", async () => {
     const issues = [
       issue(10, { labels: ["spec"] }),
       issue(30, { repository: TEMPLATE, labels: ["spec"] }),
@@ -361,24 +361,39 @@ describe("readLabelState", () => {
             ...LABEL_IDS,
             [TEMPLATE]: { "ready-for-agent": "LA_t_ready" },
           },
+          intoNext: [{ repository: LIBRARY, number: 90, body: "Closes #10" }],
         }),
         sent,
       ),
     );
 
     expect(state).toEqual({
-      issues: [issues[0], issues[1]],
+      issues: [
+        {
+          ...issues[0],
+          pullRequests: [
+            {
+              repository: LIBRARY,
+              number: 90,
+              base: "next",
+              state: "open",
+              draft: false,
+              mergeCommit: null,
+            },
+          ],
+        },
+        issues[1],
+      ],
       labelIds: {
         [LIBRARY]: LABEL_IDS[LIBRARY],
         [TEMPLATE]: { "ready-for-agent": "LA_t_ready" },
       },
     });
-    expect(sent.map(({ operation }) => operation)).toEqual([
-      "OpenIssues",
-      "Labels",
-      "OpenIssues",
-      "Labels",
-    ]);
+    expect(
+      sent
+        .map(({ operation }) => operation)
+        .filter((operation) => operation !== "OpenPullRequestsIntoNext"),
+    ).toEqual(["OpenIssues", "Labels", "OpenIssues", "Labels"]);
   });
 
   it("asks nothing of the Issue status, a preview: neither this read nor the reconcile's names one of its fields", async () => {

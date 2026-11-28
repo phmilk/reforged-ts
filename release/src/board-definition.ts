@@ -92,7 +92,7 @@ export const STATUS_OPTIONS = [
   {
     name: "In review",
     color: "PURPLE",
-    description: "An open pull request that is not a draft closes it.",
+    description: "An open Closing pull request that is not a draft.",
   },
   {
     name: "Done",
@@ -222,8 +222,8 @@ The Claim board: every open issue of [phmilk/reforged-ts](https://github.com/phm
 Precedence top-down; the first rule that matches wins.
 
 - **Done**: the issue is closed.
-- **In review**: an open pull request that is not a draft closes it.
-- **In progress**: it has an assignee, the Claim. A draft pull request keeps it here.
+- **In review**: an open Closing pull request that is not a draft: one of its repository into \`master\` (the Template's \`main\`) that GitHub links to it, or one into \`next\` whose closing keywords name it.
+- **In progress**: it has an assignee, the Claim. A draft Closing pull request keeps it here.
 - A parent (a spec, a map) with open sub-issues and none of the above takes the highest value among its open sub-issues, by the order Backlog < Blocked < Ready < In progress < In review.
 - **Blocked**: it has an open blocker, whatever its labels.
 - **Backlog**: \`needs-split\`, a spec with no ticket yet, whatever its other labels. The same workflow gives every open spec \`needs-split\` with no sub-issue and \`ready-for-agent\` with one or more.

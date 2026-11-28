@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   type Api,
   type ClosingPullRequest,
+  openClosingPullRequests,
   readClosingPullRequests,
+  readOpenPullRequestsIntoNext,
 } from "../src/closing-pull-requests.js";
 
 const LIBRARY = "phmilk/reforged-ts";
@@ -105,9 +107,11 @@ function fakeGitHub(state: FakeState): Api {
               pullRequests: page(
                 state.pulls
                   .filter(
+                    // GitHub closes the pull requests into a branch it deletes.
                     (pull) =>
                       pull.repository.toLowerCase() === repository &&
                       pull.base === "next" &&
+                      branches.includes("next") &&
                       pull.state === "OPEN",
                   )
                   .map(pullNode),
@@ -446,5 +450,122 @@ describe("readClosingPullRequests", () => {
         `${LIBRARY}#5 has 51 linked pull requests, more than the 0 read.`,
       );
     });
+  });
+});
+
+describe("openClosingPullRequests, over what a reader read for many issues", () => {
+  /** An open pull request of `repository` into `next`, which GitHub links to nothing. */
+  const intoNext = (
+    repository: string,
+    number: number,
+    body: string,
+    draft = false,
+  ): FakePull => ({
+    repository,
+    number,
+    base: "next",
+    state: "OPEN",
+    body,
+    draft,
+  });
+
+  /** A pull request into `master` GitHub links to `links`, as a bulk query answers it. */
+  const linked = (
+    number: number,
+    state: FakePull["state"],
+    { draft = false, repository = LIBRARY } = {},
+  ) =>
+    pullNode({
+      repository,
+      number,
+      base: repository === LIBRARY ? "master" : "main",
+      state,
+      draft,
+    });
+
+  const state: FakeState = {
+    branches: { [LIBRARY]: ["master", "next"], [TEMPLATE]: ["main", "next"] },
+    pulls: [
+      intoNext(LIBRARY, 40, "Closes #5."),
+      intoNext(LIBRARY, 41, "Fixes #6", true),
+      intoNext(LIBRARY, 42, `Closes ${TEMPLATE}#5, a Template issue`),
+      intoNext(LIBRARY, 43, "Mentions #5 and closes nothing."),
+      intoNext(TEMPLATE, 9, "Closes #5"),
+      { ...intoNext(LIBRARY, 44, "Closes #5"), state: "MERGED" },
+    ],
+  };
+
+  /** The open pull requests into `next` of both Board repositories, read once each. */
+  const readBoth = () =>
+    readOpenPullRequestsIntoNext(fakeGitHub(state), [LIBRARY, TEMPLATE]);
+
+  it("answers each issue its open pull requests into next whose closing keywords name it, ready and draft, beside the open ones GitHub links", async () => {
+    const read = await readBoth();
+
+    expect(
+      openClosingPullRequests(
+        libraryIssue(5),
+        [linked(20, "OPEN"), linked(22, "MERGED"), linked(23, "CLOSED")],
+        read,
+      ),
+    ).toEqual([answered(20, "master", "open"), answered(40, "next", "open")]);
+    expect(openClosingPullRequests(libraryIssue(6), [], read)).toEqual([
+      answered(41, "next", "open", { draft: true }),
+    ]);
+  });
+
+  it("answers a Template issue the Template's own pull request into its next, never the library's", async () => {
+    expect(
+      openClosingPullRequests(
+        { repository: TEMPLATE, number: 5 },
+        [],
+        await readBoth(),
+      ),
+    ).toEqual([answered(9, "next", "open", { repository: TEMPLATE })]);
+  });
+
+  it("answers none of another repository that GitHub links to the issue", async () => {
+    expect(
+      openClosingPullRequests(
+        libraryIssue(7),
+        [linked(30, "OPEN", { repository: TEMPLATE })],
+        await readBoth(),
+      ),
+    ).toEqual([]);
+  });
+
+  it("answers none into next of a repository it was not given, or one with no branch next", async () => {
+    expect(
+      openClosingPullRequests(libraryIssue(5), [linked(20, "OPEN")], []),
+    ).toEqual([answered(20, "master", "open")]);
+    const deleted = await readOpenPullRequestsIntoNext(
+      fakeGitHub({ ...state, branches: { [LIBRARY]: ["master"] } }),
+      [LIBRARY],
+    );
+    expect(openClosingPullRequests(libraryIssue(5), [], deleted)).toEqual([]);
+  });
+
+  it("reads every page of a repository's open pull requests into next", async () => {
+    const many: FakeState = {
+      branches: { [LIBRARY]: ["master", "next"] },
+      pulls: Array.from({ length: 230 }, (_, index) =>
+        intoNext(LIBRARY, 100 + index, `Closes #${String(index)}`),
+      ),
+    };
+    const read = await readOpenPullRequestsIntoNext(fakeGitHub(many), [
+      LIBRARY,
+    ]);
+
+    expect(openClosingPullRequests(libraryIssue(229), [], read)).toEqual([
+      answered(329, "next", "open"),
+    ]);
+  });
+
+  it("stops on a pull request GitHub answers without its fields", () => {
+    expect(() =>
+      openClosingPullRequests(libraryIssue(5), [{ number: 20 }], []),
+    ).toThrow(
+      `GitHub answered a pull request of ${LIBRARY}#5 without a number, a state, a base and a repository.`,
+    );
   });
 });

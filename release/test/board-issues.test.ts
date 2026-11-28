@@ -47,7 +47,7 @@ const RULES: readonly {
         {
           state: "CLOSED",
           assignees: ["alice"],
-          pullRequests: [pullRequest("OPEN")],
+          pullRequests: [pullRequest("open")],
           labels: ["ready-for-agent"],
         },
         "Done",
@@ -56,12 +56,12 @@ const RULES: readonly {
   },
   {
     status: "In review",
-    rule: "an open pull request that is not a draft closes it, read from the pull request's own state (a merged one still references the issue and does not count)",
+    rule: "an open Closing pull request that is not a draft, into `master` or into `next`, read from the pull request's own state (a merged one still references the issue and does not count)",
     cases: [
       [
-        "In review: an open pull request that is not a draft closes it, before the Claim and the blockers",
+        "In review: an open Closing pull request that is not a draft, before the Claim and the blockers",
         {
-          pullRequests: [pullRequest("OPEN")],
+          pullRequests: [pullRequest("open")],
           assignees: ["alice"],
           blockedBy: 1,
         },
@@ -70,14 +70,14 @@ const RULES: readonly {
       [
         "not In review: a draft alone",
         {
-          pullRequests: [pullRequest("OPEN", true)],
+          pullRequests: [pullRequest("open", true)],
           labels: ["ready-for-human"],
         },
         "Ready",
       ],
       [
         "not In review: a merged pull request still comes back and does not count",
-        { pullRequests: [pullRequest("MERGED"), pullRequest("CLOSED")] },
+        { pullRequests: [pullRequest("merged")] },
         "Backlog",
       ],
     ],
@@ -93,7 +93,7 @@ const RULES: readonly {
       ],
       [
         "In progress: a draft keeps it",
-        { assignees: ["alice"], pullRequests: [pullRequest("OPEN", true)] },
+        { assignees: ["alice"], pullRequests: [pullRequest("open", true)] },
         "In progress",
       ],
     ],
@@ -240,7 +240,7 @@ describe("statusOf", () => {
     const blocked = issue(12, { blockedBy: 1 });
     const ready = issue(13, { labels: ["ready-for-agent"] });
     const inProgress = issue(14, { assignees: ["alice"] });
-    const inReview = issue(15, { pullRequests: [pullRequest("OPEN")] });
+    const inReview = issue(15, { pullRequests: [pullRequest("open")] });
     const of = (...tickets: BoardIssue[]) =>
       statusOf(spec, issueLookup(tickets));
 
@@ -252,10 +252,10 @@ describe("statusOf", () => {
   });
 
   it("lets a parent's own assignee or pull request win over its children", () => {
-    const children = [issue(15, { pullRequests: [pullRequest("OPEN")] })];
+    const children = [issue(15, { pullRequests: [pullRequest("open")] })];
     const claimed = issue(10, { assignees: ["alice"], subIssues: [sub(15)] });
     const reviewed = issue(10, {
-      pullRequests: [pullRequest("OPEN")],
+      pullRequests: [pullRequest("open")],
       subIssues: [sub(11)],
     });
 
