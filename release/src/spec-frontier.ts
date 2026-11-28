@@ -513,8 +513,9 @@ async function readSpec(
 /**
  * The login and Spec `number` of `repository` from the `data` that
  * `SPEC_QUERY` answered, each Ticket's open pull requests into `next`
- * among `intoNext` (none when not given); a `SpecFrontierError` on an
- * answer it cannot read.
+ * among `intoNext`; none when not given, as the skill hook calls it, since
+ * it reads the takeable Tickets alone. A `SpecFrontierError` on an answer
+ * it cannot read.
  */
 export function specOf(
   data: unknown,

@@ -291,8 +291,9 @@ function sameRepository(a: string, b: string): boolean {
  * name, read by `closing-keywords.ts`.
  */
 export interface PullRequestIntoNext {
+  /** The pull request, as a Closing pull request of the issues it closes. */
   pullRequest: ClosingPullRequest;
-  /** The issues its body's closing keywords name. */
+  /** What it closes when it merges, in any repository its keywords name. */
   closes: readonly IssueRef[];
 }
 

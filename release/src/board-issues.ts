@@ -342,7 +342,8 @@ export function readIssue(
 /**
  * The open issues of `repository` (`owner/name`), bots included, oldest
  * first, each with its open Closing pull requests: those into `next` from
- * `intoNext`, else from the repository's own, read here.
+ * `intoNext`, which the reconcile reads once for its items and its issues,
+ * else from the repository's own, read here, as `board:labels` does.
  */
 export async function readOpenIssues(
   api: GitHubApi,
