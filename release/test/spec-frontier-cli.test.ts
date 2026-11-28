@@ -48,7 +48,7 @@ function readsIntoNext(body: unknown): boolean {
 }
 
 /** The answer to the read of the open pull requests into `next` of `body`'s repository. */
-function intoNextOf(body: unknown): Answer {
+function intoNextAnswerOf(body: unknown): Answer {
   if (intoNextAnswer !== null) return intoNextAnswer;
   const { owner, name } = (body as { variables: Record<string, string> })
     .variables;
@@ -77,7 +77,7 @@ beforeAll(async () => {
     request.on("end", () => {
       const body: unknown = text === "" ? undefined : JSON.parse(text);
       received.push({ authorization: request.headers.authorization, body });
-      const answered = readsIntoNext(body) ? intoNextOf(body) : answer;
+      const answered = readsIntoNext(body) ? intoNextAnswerOf(body) : answer;
       response.writeHead(
         request.method === "POST" && request.url === "/graphql"
           ? answered.status

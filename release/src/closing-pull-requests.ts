@@ -181,11 +181,12 @@ const LINKED_QUERY = `query ClosingPullRequests($owner: String!, $name: String!,
 
 /**
  * A pull request node, or `undefined` when it is closed unmerged; an error
- * naming `of`, the issue or the repository read, when it cannot be read.
+ * naming `readFor`, the issue or the repository read, when it cannot be
+ * read.
  */
 function pullRequestOf(
   node: unknown,
-  of: string,
+  readFor: string,
 ): ClosingPullRequest | undefined {
   const repository = at(node, "repository", "nameWithOwner");
   const number = at(node, "number");
@@ -198,7 +199,7 @@ function pullRequestOf(
     (state !== "OPEN" && state !== "MERGED" && state !== "CLOSED")
   ) {
     throw new ClosingPullRequestsError(
-      `GitHub answered a pull request of ${of} without a number, a state, a base and a repository.`,
+      `GitHub answered a pull request of ${readFor} without a number, a state, a base and a repository.`,
     );
   }
   if (state === "CLOSED") return undefined;
@@ -289,17 +290,21 @@ function sameRepository(a: string, b: string): boolean {
  * A pull request into `next` and the issues its body's closing keywords
  * name, read by `closing-keywords.ts`.
  */
-export interface IntoNext {
+export interface PullRequestIntoNext {
   pullRequest: ClosingPullRequest;
+  /** The issues its body's closing keywords name. */
   closes: readonly IssueRef[];
 }
 
 /**
  * The pull request of `node` into `next` and what its body closes, or
- * `undefined` when it is closed unmerged; `of` as for `pullRequestOf`.
+ * `undefined` when it is closed unmerged; `readFor` as for `pullRequestOf`.
  */
-function intoNextOf(node: unknown, of: string): IntoNext | undefined {
-  const pullRequest = pullRequestOf(node, of);
+function pullRequestIntoNextOf(
+  node: unknown,
+  readFor: string,
+): PullRequestIntoNext | undefined {
+  const pullRequest = pullRequestOf(node, readFor);
   if (pullRequest === undefined) return undefined;
   const body = at(node, "body");
   return {
@@ -311,6 +316,17 @@ function intoNextOf(node: unknown, of: string): IntoNext | undefined {
   };
 }
 
+/** The nodes of `nodes` as `PullRequestIntoNext`s, the closed ones left out. */
+function pullRequestsIntoNextOf(
+  nodes: readonly unknown[],
+  readFor: string,
+): PullRequestIntoNext[] {
+  return nodes.flatMap((node) => {
+    const read = pullRequestIntoNextOf(node, readFor);
+    return read === undefined ? [] : [read];
+  });
+}
+
 /**
  * The open pull requests into `next` of one repository with what their
  * bodies close, read once by `readOpenPullRequestsIntoNext` for every issue
@@ -319,11 +335,11 @@ function intoNextOf(node: unknown, of: string): IntoNext | undefined {
 export interface OpenPullRequestsIntoNext {
   /** `owner/name`. */
   repository: string;
-  pullRequests: readonly IntoNext[];
+  pullRequests: readonly PullRequestIntoNext[];
 }
 
-/** Every open pull request of `repository` into `next`, every page, with its body. */
-async function readOpenIntoNext(
+/** The nodes of every open pull request of `repository` into `next`, every page, with its body. */
+async function readOpenNodesIntoNext(
   api: Api,
   repository: string,
 ): Promise<unknown[]> {
@@ -334,23 +350,28 @@ async function readOpenIntoNext(
 }
 
 /**
- * The open pull requests of `repository` (`owner/name`) into `next`
- * through `api`, from the paginated list of its open pull requests based
- * on it: read once, for `openClosingPullRequests` to answer each issue of
- * the repository. A repository with no branch `next` has none, since
- * GitHub closes the pull requests into a branch it deletes.
+ * The open pull requests into `next` of each of `repositories`
+ * (`owner/name`) through `api`, from the paginated list of each one's open
+ * pull requests based on it: read once per repository, for
+ * `openClosingPullRequests` to answer each of its issues. A repository
+ * with no branch `next` has none, since GitHub closes the pull requests
+ * into a branch it deletes.
  */
 export async function readOpenPullRequestsIntoNext(
   api: Api,
-  repository: string,
-): Promise<OpenPullRequestsIntoNext> {
-  return {
-    repository,
-    pullRequests: (await readOpenIntoNext(api, repository)).flatMap((node) => {
-      const read = intoNextOf(node, repository);
-      return read === undefined ? [] : [read];
-    }),
-  };
+  repositories: readonly string[],
+): Promise<OpenPullRequestsIntoNext[]> {
+  const read: OpenPullRequestsIntoNext[] = [];
+  for (const repository of repositories) {
+    read.push({
+      repository,
+      pullRequests: pullRequestsIntoNextOf(
+        await readOpenNodesIntoNext(api, repository),
+        repository,
+      ),
+    });
+  }
+  return read;
 }
 
 /**
@@ -363,7 +384,7 @@ export async function readOpenPullRequestsIntoNext(
 function closingPullRequestsOf(
   issue: IssueRef,
   linked: readonly unknown[],
-  intoNext: readonly IntoNext[],
+  intoNext: readonly PullRequestIntoNext[],
   merged: boolean,
 ): ClosingPullRequest[] {
   /** Whether `pullRequest` is of the issue's repository and in a state asked. */
@@ -423,14 +444,14 @@ export function openClosingPullRequests(
  * GitHub's issue search with `merged`; none when `hasNext` is false, the
  * repository having no branch `next`.
  */
-async function readIntoNext(
+async function readNodesIntoNext(
   api: Api,
   issue: IssueRef,
   hasNext: boolean,
   merged: boolean,
 ): Promise<unknown[]> {
   if (!hasNext) return [];
-  const open = await readOpenIntoNext(api, issue.repository);
+  const open = await readOpenNodesIntoNext(api, issue.repository);
   if (!merged) return open;
   const found = await readPages(
     api,
@@ -474,17 +495,15 @@ export async function readClosingPullRequests(
       `${fullRef(issue)} has ${String(total)} linked pull requests, more than the ${String(linkedNodes.length)} read.`,
     );
   }
-  const intoNext = (
-    await readIntoNext(
+  const intoNext = pullRequestsIntoNextOf(
+    await readNodesIntoNext(
       api,
       issue,
       isRecord(at(data, "repository", "ref")),
       merged,
-    )
-  ).flatMap((node) => {
-    const read = intoNextOf(node, fullRef(issue));
-    return read === undefined ? [] : [read];
-  });
+    ),
+    fullRef(issue),
+  );
   return closingPullRequestsOf(issue, linkedNodes, intoNext, merged);
 }
 

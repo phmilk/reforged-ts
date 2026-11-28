@@ -284,7 +284,7 @@ export function readRef(node: unknown): IssueRef | undefined {
  */
 export function readIssue(
   node: unknown,
-  intoNext: readonly OpenPullRequestsIntoNext[] = [],
+  intoNext: readonly OpenPullRequestsIntoNext[],
 ): BoardIssue | undefined {
   const ref = readRef(node);
   if (
@@ -340,21 +340,6 @@ export function readIssue(
 }
 
 /**
- * The open pull requests into `next` of each of `repositories`
- * (`owner/name`), read once for every issue `readIssue` reads of them.
- */
-export async function readIntoNext(
-  api: GitHubApi,
-  repositories: readonly string[],
-): Promise<OpenPullRequestsIntoNext[]> {
-  const read: OpenPullRequestsIntoNext[] = [];
-  for (const repository of repositories) {
-    read.push(await readOpenPullRequestsIntoNext(api, repository));
-  }
-  return read;
-}
-
-/**
  * The open issues of `repository` (`owner/name`), bots included, oldest
  * first, each with its open Closing pull requests: those into `next` from
  * `intoNext`, else from the repository's own, read here.
@@ -370,7 +355,8 @@ export async function readOpenIssues(
     ownerAndName(repository),
     ["repository", "issues"],
   );
-  const pulls = intoNext ?? (await readIntoNext(api, [repository]));
+  const pulls =
+    intoNext ?? (await readOpenPullRequestsIntoNext(api, [repository]));
   return nodes.map((node) => {
     const issue = readIssue(node, pulls);
     if (issue === undefined) {

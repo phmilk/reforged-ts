@@ -503,11 +503,10 @@ async function readSpec(
   const read = specOf(data, repository, number);
   const repositories = ticketRepositories(read.spec);
   if (!read.spec.spec || repositories.length === 0) return read;
-  const api = gitHubApi(settings.base, settings.token, settings.fetcher);
-  const intoNext: OpenPullRequestsIntoNext[] = [];
-  for (const ticketRepository of repositories) {
-    intoNext.push(await readOpenPullRequestsIntoNext(api, ticketRepository));
-  }
+  const intoNext = await readOpenPullRequestsIntoNext(
+    gitHubApi(settings.base, settings.token, settings.fetcher),
+    repositories,
+  );
   return specOf(data, repository, number, intoNext);
 }
 

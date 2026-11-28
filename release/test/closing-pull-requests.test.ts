@@ -497,11 +497,7 @@ describe("openClosingPullRequests, over what a reader read for many issues", () 
 
   /** The open pull requests into `next` of both Board repositories, read once each. */
   const readBoth = () =>
-    Promise.all(
-      [LIBRARY, TEMPLATE].map((repository) =>
-        readOpenPullRequestsIntoNext(fakeGitHub(state), repository),
-      ),
-    );
+    readOpenPullRequestsIntoNext(fakeGitHub(state), [LIBRARY, TEMPLATE]);
 
   it("answers each issue its open pull requests into next whose closing keywords name it, ready and draft, beside the open ones GitHub links", async () => {
     const read = await readBoth();
@@ -544,9 +540,9 @@ describe("openClosingPullRequests, over what a reader read for many issues", () 
     ).toEqual([answered(20, "master", "open")]);
     const deleted = await readOpenPullRequestsIntoNext(
       fakeGitHub({ ...state, branches: { [LIBRARY]: ["master"] } }),
-      LIBRARY,
+      [LIBRARY],
     );
-    expect(openClosingPullRequests(libraryIssue(5), [], [deleted])).toEqual([]);
+    expect(openClosingPullRequests(libraryIssue(5), [], deleted)).toEqual([]);
   });
 
   it("reads every page of a repository's open pull requests into next", async () => {
@@ -556,9 +552,11 @@ describe("openClosingPullRequests, over what a reader read for many issues", () 
         intoNext(LIBRARY, 100 + index, `Closes #${String(index)}`),
       ),
     };
-    const read = await readOpenPullRequestsIntoNext(fakeGitHub(many), LIBRARY);
+    const read = await readOpenPullRequestsIntoNext(fakeGitHub(many), [
+      LIBRARY,
+    ]);
 
-    expect(openClosingPullRequests(libraryIssue(229), [], [read])).toEqual([
+    expect(openClosingPullRequests(libraryIssue(229), [], read)).toEqual([
       answered(329, "next", "open"),
     ]);
   });

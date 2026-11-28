@@ -389,14 +389,11 @@ describe("readLabelState", () => {
         [TEMPLATE]: { "ready-for-agent": "LA_t_ready" },
       },
     });
-    expect(sent.map(({ operation }) => operation)).toEqual([
-      "OpenIssues",
-      "OpenPullRequestsIntoNext",
-      "Labels",
-      "OpenIssues",
-      "OpenPullRequestsIntoNext",
-      "Labels",
-    ]);
+    expect(
+      sent
+        .map(({ operation }) => operation)
+        .filter((operation) => operation !== "OpenPullRequestsIntoNext"),
+    ).toEqual(["OpenIssues", "Labels", "OpenIssues", "Labels"]);
   });
 
   it("asks nothing of the Issue status, a preview: neither this read nor the reconcile's names one of its fields", async () => {

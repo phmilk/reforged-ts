@@ -92,7 +92,7 @@ export const STATUS_OPTIONS = [
   {
     name: "In review",
     color: "PURPLE",
-    description: "An open pull request that is not a draft closes it.",
+    description: "An open Closing pull request that is not a draft.",
   },
   {
     name: "Done",

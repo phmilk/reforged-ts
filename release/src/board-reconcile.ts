@@ -23,7 +23,6 @@ import {
   BOARD_ISSUE_FRAGMENT,
   issueKey,
   issueLookup,
-  readIntoNext,
   readIssue,
   readOpenIssues,
   readRef,
@@ -36,7 +35,10 @@ import {
   sendOne,
   type BoardRequest,
 } from "./board-request.js";
-import type { OpenPullRequestsIntoNext } from "./closing-pull-requests.js";
+import {
+  readOpenPullRequestsIntoNext,
+  type OpenPullRequestsIntoNext,
+} from "./closing-pull-requests.js";
 import { readNodes } from "./github-graphql.js";
 import type { GitHubApi } from "./repo-settings.js";
 import { isRecord } from "./unknown.js";
@@ -366,13 +368,13 @@ function readItem(
 
 /**
  * Every item of the project `projectId`, archived ones included; an
- * issue's open Closing pull requests into `next` are read from `intoNext`
- * (none when not given).
+ * issue's open Closing pull requests into `next` are read from `intoNext`,
+ * its repository's open pull requests into `next`.
  */
 export async function readProjectItems(
   api: GitHubApi,
   projectId: string,
-  intoNext: readonly OpenPullRequestsIntoNext[] = [],
+  intoNext: readonly OpenPullRequestsIntoNext[],
 ): Promise<ProjectItem[]> {
   const nodes = await readNodes(
     api,
@@ -400,7 +402,7 @@ export async function readReconcileState(
       `No project "${BOARD_TITLE}" under ${BOARD_OWNER}: run board:setup first.`,
     );
   }
-  const intoNext = await readIntoNext(api, BOARD_REPOSITORIES);
+  const intoNext = await readOpenPullRequestsIntoNext(api, BOARD_REPOSITORIES);
   const items = await readProjectItems(api, board.project.id, intoNext);
   const issues: BoardIssue[] = [];
   for (const repository of BOARD_REPOSITORIES) {

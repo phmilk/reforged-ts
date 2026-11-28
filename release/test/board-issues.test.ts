@@ -56,10 +56,10 @@ const RULES: readonly {
   },
   {
     status: "In review",
-    rule: "an open pull request that is not a draft closes it, read from the pull request's own state (a merged one still references the issue and does not count)",
+    rule: "an open Closing pull request that is not a draft, into `master` or into `next`, read from the pull request's own state (a merged one still references the issue and does not count)",
     cases: [
       [
-        "In review: an open pull request that is not a draft closes it, before the Claim and the blockers",
+        "In review: an open Closing pull request that is not a draft, before the Claim and the blockers",
         {
           pullRequests: [pullRequest("open")],
           assignees: ["alice"],
