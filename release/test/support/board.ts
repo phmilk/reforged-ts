@@ -237,12 +237,27 @@ export function item(
   };
 }
 
-/** A pull request that references the issue as closed by it. */
+/** A Closing pull request of a library issue, #40 into `master`. */
 export function pullRequest(
   state: BoardPullRequest["state"],
   draft = false,
 ): BoardPullRequest {
-  return { number: 40, state, draft, author: "alice" };
+  return {
+    repository: LIBRARY,
+    number: 40,
+    base: "master",
+    state,
+    draft,
+    mergeCommit: state === "merged" ? "c".repeat(40) : null,
+  };
+}
+
+/** An open pull request into `next`, which GitHub links to no issue: its body names what it closes. */
+export interface PullIntoNext {
+  repository: string;
+  number: number;
+  body: string;
+  draft?: boolean;
 }
 
 /** An open sub-issue of the library. */
@@ -294,12 +309,7 @@ export function issueNode(
             labels: names(issue.parent.labels, "name"),
           },
     closedByPullRequestsReferences: {
-      nodes: issue.pullRequests.map(({ number, state, draft, author }) => ({
-        number,
-        isDraft: draft,
-        state,
-        author: author === null ? null : { __typename: "User", login: author },
-      })),
+      nodes: issue.pullRequests.map(pullRequestNode),
     },
     issueDependenciesSummary: { blockedBy: issue.blockedBy },
     subIssues: {
@@ -310,6 +320,24 @@ export function issueNode(
         repository: { nameWithOwner: repository },
       })),
     },
+  };
+}
+
+/** A pull request as GitHub's GraphQL API answers it, with the fields of `PULL_REQUEST_FIELDS`. */
+function pullRequestNode(
+  pullRequest: BoardPullRequest & { body?: string },
+): Record<string, unknown> {
+  return {
+    number: pullRequest.number,
+    state: pullRequest.state.toUpperCase(),
+    isDraft: pullRequest.draft,
+    baseRefName: pullRequest.base,
+    mergeCommit:
+      pullRequest.mergeCommit === null
+        ? null
+        : { oid: pullRequest.mergeCommit },
+    repository: { nameWithOwner: pullRequest.repository },
+    ...(pullRequest.body === undefined ? {} : { body: pullRequest.body }),
   };
 }
 
@@ -364,7 +392,8 @@ const page = (nodes: unknown[]) => ({
  * id, the project `created`; the project's items are `items` and the open
  * issues of both repositories `issues` (none by default), each by its
  * author in `authors` under its key (`owner/name#number`) when there, by
- * `issueNode`'s default otherwise; the labels of `board:labels` are
+ * `issueNode`'s default otherwise, and the open pull requests into `next`
+ * of each repository `intoNext` (none by default); the labels of `board:labels` are
  * `labelIds` (`LABEL_IDS` by default) and the Issue statuses of each
  * repository `issueStatusIds` (none by default: no repository has Issue
  * statuses), the Issue status of an open issue being `issueStatuses` under
@@ -379,6 +408,7 @@ export function reading(
     failing?: string;
     items?: readonly ProjectItem[];
     issues?: readonly BoardIssue[];
+    intoNext?: readonly PullIntoNext[];
     authors?: Readonly<Record<string, unknown>>;
     labelIds?: Readonly<Record<string, Readonly<Record<string, string>>>>;
     issueStatusIds?: Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -538,6 +568,32 @@ export function reading(
                       ? issueNode(issue, options.authors[key])
                       : issueNode(issue);
                   }),
+              ),
+            },
+          },
+        };
+      case "OpenPullRequestsIntoNext":
+        return {
+          data: {
+            repository: {
+              pullRequests: page(
+                (options.intoNext ?? [])
+                  .filter(
+                    ({ repository }) =>
+                      repository ===
+                      `${text(variables.owner)}/${text(variables.name)}`,
+                  )
+                  .map(({ repository, number, body, draft = false }) =>
+                    pullRequestNode({
+                      repository,
+                      number,
+                      base: "next",
+                      state: "open",
+                      draft,
+                      mergeCommit: null,
+                      body,
+                    }),
+                  ),
               ),
             },
           },

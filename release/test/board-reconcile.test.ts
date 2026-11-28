@@ -395,7 +395,7 @@ describe("readReconcileState", () => {
       labels: ["ticket", "ready-for-agent"],
       assignees: ["alice", "bob"],
       parent: SPEC,
-      pullRequests: [pullRequest("OPEN", true), pullRequest("MERGED")],
+      pullRequests: [pullRequest("open", true)],
       blockedBy: 1,
       subIssues: [sub(7), sub(71, TEMPLATE)],
     });
@@ -477,6 +477,55 @@ describe("readReconcileState", () => {
     );
 
     expect(state.issues).toEqual([report, dashboard, orphan]);
+  });
+
+  it("reads a Ticket's open Closing pull request into next: ready In review, a draft In progress, and its Spec the highest", async () => {
+    const parent = { repository: LIBRARY, number: 80, labels: ["spec"] };
+    const spec = issue(80, { labels: ["spec"], subIssues: [sub(81), sub(82)] });
+    const ready = issue(81, { parent, assignees: ["alice"] });
+    const draft = issue(82, { parent, assignees: ["bob"] });
+    const templateTicket = issue(5, {
+      repository: TEMPLATE,
+      assignees: ["carol"],
+    });
+    const namedFromElsewhere = issue(6, {
+      repository: TEMPLATE,
+      assignees: ["carol"],
+    });
+    const issues = [spec, ready, draft, templateTicket, namedFromElsewhere];
+
+    const state = await readReconcileState(
+      graphQlApi(
+        reading(STATE, {
+          items: issues.map((one) => item(one, "In progress")),
+          issues,
+          intoNext: [
+            { repository: LIBRARY, number: 90, body: "Closes #81" },
+            {
+              repository: LIBRARY,
+              number: 91,
+              body: "Closes #82",
+              draft: true,
+            },
+            { repository: TEMPLATE, number: 9, body: "Closes #5" },
+            // A keyword naming an issue of the other Board repository closes nothing.
+            {
+              repository: LIBRARY,
+              number: 92,
+              body: `Closes ${TEMPLATE}#6`,
+            },
+          ],
+        }),
+      ),
+    );
+
+    expect(
+      planBoardReconcile(state, NOW).requests.map(({ summary }) => summary),
+    ).toEqual([
+      `Set the Status of ${LIBRARY}#80 to In review (was In progress).`,
+      `Set the Status of ${LIBRARY}#81 to In review (was In progress).`,
+      `Set the Status of ${TEMPLATE}#5 to In review (was In progress).`,
+    ]);
   });
 
   it("stops when no project has the title, naming board:setup", async () => {

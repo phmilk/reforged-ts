@@ -12,18 +12,32 @@
  * or with `--json` as one JSON object, `answerJson`, for an Agent to read
  * by its fields.
  *
+ * A Ticket's pull requests are its open Closing pull requests (GLOSSARY.md),
+ * read through `closing-pull-requests.ts`: GitHub's links, read in the
+ * one query, and the open pull requests into `next` of each repository
+ * with an open Ticket, read once each, whose closing keywords name it.
+ *
  * Self-contained on purpose, as the claim check: Node built-ins only and
  * erasable syntax only (no enum, no namespace, no parameter property), so
  * that Node 24 runs it from a checkout with no install and no build, as the
  * hook does: `node release/src/spec-frontier.ts <spec> [owner/name] [--json]`.
- * Nothing is imported from the other release scripts, since Node maps no
- * `.js` specifier to a `.ts` file: `isRecord`, `errorMessage`, the GraphQL
+ * Of the other release scripts it imports only `closing-pull-requests.ts`,
+ * by its `.ts` name, which is self-contained the same way: Node maps no
+ * `.js` specifier to a `.ts` file. `isRecord`, `errorMessage`, the GraphQL
  * call and the "started directly" test are copied from them.
  */
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+
+import {
+  gitHubApi,
+  openClosingPullRequests,
+  PULL_REQUEST_FIELDS,
+  readOpenPullRequestsIntoNext,
+  type OpenPullRequestsIntoNext,
+} from "./closing-pull-requests.ts";
 
 const USAGE =
   "Usage: node release/src/spec-frontier.ts <spec> [owner/name] [--json]\n";
@@ -49,8 +63,9 @@ export interface FetchedTicket extends IssueRef {
   /** The issues it is blocked by, open or closed. */
   blockers: readonly Blocker[];
   /**
-   * The open pull requests that close it, by a closing keyword or a link;
-   * one that only mentions it is not among them.
+   * Its open Closing pull requests, into the default branch or into
+   * `next`, of its own repository; one that only mentions it is not among
+   * them.
    */
   pullRequests: readonly IssueRef[];
 }
@@ -83,8 +98,8 @@ export interface FrontierAnswer {
 /**
  * The repositories the Claim board spans, as `owner/name`: a sub-issue of
  * another repository is no Ticket of the Frontier. A copy of
- * `BOARD_REPOSITORIES` of `board.ts`, since this script imports nothing; a
- * test holds them equal.
+ * `BOARD_REPOSITORIES` of `board.ts`, since this script imports nothing of
+ * the board; a test holds them equal.
  */
 export const BOARD_REPOSITORIES: readonly string[] = [
   "phmilk/reforged-ts",
@@ -93,8 +108,8 @@ export const BOARD_REPOSITORIES: readonly string[] = [
 
 /**
  * The label of a Spec, as `to-spec` and `write-spec` set it. A copy of the
- * one `repo-settings.ts` declares, since this script imports nothing; a
- * test checks that its labels include this one.
+ * one `repo-settings.ts` declares, since this script imports nothing of
+ * it; a test checks that its labels include this one.
  */
 export const SPEC_LABEL = "spec";
 
@@ -187,7 +202,7 @@ export interface TicketJson extends IssueRef {
   title: string;
   /** The logins assigned to it, in GitHub's order. */
   assignees: string[];
-  /** Its open pull requests, as `IssueRef`s. */
+  /** Its open Closing pull requests, as `IssueRef`s. */
   pullRequests: IssueRef[];
 }
 
@@ -361,8 +376,10 @@ const BLOCKER_PAGE = 50;
 /**
  * The Frontier query's one GraphQL query: the token's login and Spec
  * `$number` of `$owner/$name` with its Tickets (an issue holds at most ten
- * assignees, and a Ticket a few pull requests). The skill hook sends it
- * through `gh` and reads the answer with `specOf`, so that both agree.
+ * assignees, and a Ticket a few pull requests GitHub links). The skill
+ * hook sends it through `gh` and reads the answer with `specOf`, so that
+ * both agree; it reads no pull request into `next`, since it reads only
+ * the takeable Tickets.
  */
 export const SPEC_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
@@ -381,7 +398,7 @@ export const SPEC_QUERY = `query($owner: String!, $name: String!, $number: Int!)
             nodes { number state repository { nameWithOwner } }
           }
           closedByPullRequestsReferences(first: 20, includeClosedPrs: false) {
-            nodes { number state repository { nameWithOwner } }
+            nodes { ${PULL_REQUEST_FIELDS} }
           }
         }
       }
@@ -409,8 +426,15 @@ function readRef(node: unknown, what: string): IssueRef {
   return { repository, number };
 }
 
-/** A Ticket from its sub-issue node; an error when it has more blockers than were read. */
-function ticketOf(node: unknown, home: string): FetchedTicket {
+/**
+ * A Ticket from its sub-issue node, its pull requests into `next` from
+ * `intoNext`; an error when it has more blockers than were read.
+ */
+function ticketOf(
+  node: unknown,
+  home: string,
+  intoNext: readonly OpenPullRequestsIntoNext[],
+): FetchedTicket {
   const ref = readRef(node, "a Ticket");
   const name = displayRef(home, ref);
   const title = at(node, "title");
@@ -433,17 +457,38 @@ function ticketOf(node: unknown, home: string): FetchedTicket {
       isRecord(user) && typeof user.login === "string" ? [user.login] : [],
     ),
     blockers,
-    // closedByPullRequestsReferences returns merged ones too: only OPEN counts.
-    pullRequests: nodesOf(at(node, "closedByPullRequestsReferences")).flatMap(
-      (pullRequest) =>
-        at(pullRequest, "state") === "OPEN"
-          ? [readRef(pullRequest, `a pull request of ${name}`)]
-          : [],
-    ),
+    pullRequests: openClosingPullRequests(
+      ref,
+      nodesOf(at(node, "closedByPullRequestsReferences")),
+      intoNext,
+    ).map(refJson),
   };
 }
 
-/** Spec `number` of `repository` and the login of the token, read in one query. */
+/**
+ * The Board repositories of the open Tickets of `spec`, once each: those
+ * whose open pull requests into `next` its Tickets read.
+ */
+function ticketRepositories(spec: FetchedSpec): string[] {
+  return [
+    ...new Set(
+      spec.tickets
+        .filter(
+          (ticket) =>
+            ticket.state === "OPEN" &&
+            BOARD_REPOSITORIES.includes(ticket.repository),
+        )
+        .map((ticket) => ticket.repository),
+    ),
+  ];
+}
+
+/**
+ * Spec `number` of `repository` and the login of the token, read in one
+ * query; then, for a Spec, the open pull requests into `next` of each
+ * repository of its open Tickets, read once each, so that each Ticket
+ * holds its open Closing pull requests into `next` too.
+ */
 async function readSpec(
   settings: Settings,
   repository: string,
@@ -455,17 +500,28 @@ async function readSpec(
     name: repository.slice(slash + 1),
     number,
   });
-  return specOf(data, repository, number);
+  const read = specOf(data, repository, number);
+  const repositories = ticketRepositories(read.spec);
+  if (!read.spec.spec || repositories.length === 0) return read;
+  const api = gitHubApi(settings.base, settings.token, settings.fetcher);
+  const intoNext: OpenPullRequestsIntoNext[] = [];
+  for (const ticketRepository of repositories) {
+    intoNext.push(await readOpenPullRequestsIntoNext(api, ticketRepository));
+  }
+  return specOf(data, repository, number, intoNext);
 }
 
 /**
  * The login and Spec `number` of `repository` from the `data` that
- * `SPEC_QUERY` answered; a `SpecFrontierError` on an answer it cannot read.
+ * `SPEC_QUERY` answered, each Ticket's open pull requests into `next`
+ * among `intoNext` (none when not given); a `SpecFrontierError` on an
+ * answer it cannot read.
  */
 export function specOf(
   data: unknown,
   repository: string,
   number: number,
+  intoNext: readonly OpenPullRequestsIntoNext[] = [],
 ): { login: string; spec: FetchedSpec } {
   const login = at(data, "viewer", "login");
   const issue = at(data, "repository", "issue");
@@ -491,7 +547,7 @@ export function specOf(
       spec: nodesOf(issue.labels).some(
         (label) => isRecord(label) && label.name === SPEC_LABEL,
       ),
-      tickets: nodes.map((node) => ticketOf(node, repository)),
+      tickets: nodes.map((node) => ticketOf(node, repository, intoNext)),
     },
   };
 }

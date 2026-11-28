@@ -23,6 +23,7 @@ import {
   BOARD_ISSUE_FRAGMENT,
   issueKey,
   issueLookup,
+  readIntoNext,
   readIssue,
   readOpenIssues,
   readRef,
@@ -35,6 +36,7 @@ import {
   sendOne,
   type BoardRequest,
 } from "./board-request.js";
+import type { OpenPullRequestsIntoNext } from "./closing-pull-requests.js";
 import { readNodes } from "./github-graphql.js";
 import type { GitHubApi } from "./repo-settings.js";
 import { isRecord } from "./unknown.js";
@@ -312,8 +314,14 @@ const ITEMS_QUERY = `query ProjectItems($projectId: ID!, $status: String!, $firs
 }
 ${BOARD_ISSUE_FRAGMENT}`;
 
-/** An item node of `ProjectItems`; stops on one the reconcile cannot read. */
-function readItem(node: unknown): ProjectItem {
+/**
+ * An item node of `ProjectItems`, its issue's pull requests into `next`
+ * from `intoNext`; stops on one the reconcile cannot read.
+ */
+function readItem(
+  node: unknown,
+  intoNext: readonly OpenPullRequestsIntoNext[],
+): ProjectItem {
   if (
     !isRecord(node) ||
     typeof node.id !== "string" ||
@@ -325,7 +333,7 @@ function readItem(node: unknown): ProjectItem {
   }
   let content: ItemContent;
   if (node.type === "ISSUE") {
-    const issue = readIssue(node.content);
+    const issue = readIssue(node.content, intoNext);
     if (issue === undefined) {
       throw new BoardError(
         `ProjectItems answered the item ${node.id} of an issue without the issue's fields.`,
@@ -356,10 +364,15 @@ function readItem(node: unknown): ProjectItem {
   };
 }
 
-/** Every item of the project `projectId`, archived ones included. */
+/**
+ * Every item of the project `projectId`, archived ones included; an
+ * issue's open Closing pull requests into `next` are read from `intoNext`
+ * (none when not given).
+ */
 export async function readProjectItems(
   api: GitHubApi,
   projectId: string,
+  intoNext: readonly OpenPullRequestsIntoNext[] = [],
 ): Promise<ProjectItem[]> {
   const nodes = await readNodes(
     api,
@@ -367,13 +380,15 @@ export async function readProjectItems(
     { projectId, status: STATUS_FIELD },
     ["node", "items"],
   );
-  return nodes.map(readItem);
+  return nodes.map((node) => readItem(node, intoNext));
 }
 
 /**
  * The reconcile's state, read through `api`: the project of `BOARD_TITLE`
  * with its fields, every item of it and the open issues of both
- * repositories. Stops with a `BoardError` when no project has the title:
+ * repositories, each issue with its open Closing pull requests, those
+ * into `next` from each repository's open pull requests into `next`, read
+ * once. Stops with a `BoardError` when no project has the title:
  * `board:setup` makes it.
  */
 export async function readReconcileState(
@@ -385,10 +400,11 @@ export async function readReconcileState(
       `No project "${BOARD_TITLE}" under ${BOARD_OWNER}: run board:setup first.`,
     );
   }
-  const items = await readProjectItems(api, board.project.id);
+  const intoNext = await readIntoNext(api, BOARD_REPOSITORIES);
+  const items = await readProjectItems(api, board.project.id, intoNext);
   const issues: BoardIssue[] = [];
   for (const repository of BOARD_REPOSITORIES) {
-    issues.push(...(await readOpenIssues(api, repository)));
+    issues.push(...(await readOpenIssues(api, repository, intoNext)));
   }
   return { viewer: board.viewer, project: board.project, items, issues };
 }

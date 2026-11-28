@@ -24,13 +24,48 @@ interface Answer {
 
 /**
  * A stub of GitHub's GraphQL endpoint on the loopback interface, which the
- * script reaches through `GITHUB_API_URL`: it answers `answer` to every
- * request and records each one in `received`.
+ * script reaches through `GITHUB_API_URL`: it answers the list of a
+ * repository's open pull requests into `next` from `intoNext`, by
+ * repository (none by default), or `intoNextAnswer` when set, `answer` to
+ * every other request, and records each one in `received`.
  */
 let server: Server;
 let base = "";
 let received: Received[] = [];
 let answer: Answer = { status: 500, body: null };
+let intoNext: Record<string, unknown[]> = {};
+let intoNextAnswer: Answer | null = null;
+
+/** Whether `body` is the read of a repository's open pull requests into `next`. */
+function readsIntoNext(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "query" in body &&
+    typeof body.query === "string" &&
+    /^\s*query\s+OpenPullRequestsIntoNext\b/.test(body.query)
+  );
+}
+
+/** The answer to the read of the open pull requests into `next` of `body`'s repository. */
+function intoNextOf(body: unknown): Answer {
+  if (intoNextAnswer !== null) return intoNextAnswer;
+  const { owner, name } = (body as { variables: Record<string, string> })
+    .variables;
+  return {
+    status: 200,
+    body: {
+      data: {
+        repository: {
+          pullRequests: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: intoNext[`${owner}/${name}`] ?? [],
+          },
+        },
+      },
+    },
+  };
+}
 
 beforeAll(async () => {
   server = createServer((request, response) => {
@@ -40,17 +75,16 @@ beforeAll(async () => {
       text += chunk;
     });
     request.on("end", () => {
-      received.push({
-        authorization: request.headers.authorization,
-        body: text === "" ? undefined : JSON.parse(text),
-      });
+      const body: unknown = text === "" ? undefined : JSON.parse(text);
+      received.push({ authorization: request.headers.authorization, body });
+      const answered = readsIntoNext(body) ? intoNextOf(body) : answer;
       response.writeHead(
         request.method === "POST" && request.url === "/graphql"
-          ? answer.status
+          ? answered.status
           : 404,
         { "content-type": "application/json" },
       );
-      response.end(JSON.stringify(answer.body));
+      response.end(JSON.stringify(answered.body));
     });
   });
   await new Promise<void>((resolve) => {
@@ -76,6 +110,8 @@ afterAll(
 beforeEach(() => {
   received = [];
   answer = { status: 500, body: null };
+  intoNext = {};
+  intoNextAnswer = null;
 });
 
 /**
@@ -126,6 +162,33 @@ async function run(
   );
 }
 
+/** A pull request as GitHub answers it, into `base`; `body` for one into `next`. */
+function pullRequestNode({
+  repository = LIBRARY,
+  number,
+  state = "OPEN",
+  base = "master",
+  draft = false,
+  body,
+}: {
+  repository?: string;
+  number: number;
+  state?: string;
+  base?: string;
+  draft?: boolean;
+  body?: string;
+}): unknown {
+  return {
+    number,
+    state,
+    isDraft: draft,
+    baseRefName: base,
+    mergeCommit: state === "MERGED" ? { oid: "c".repeat(40) } : null,
+    repository: { nameWithOwner: repository },
+    ...(body === undefined ? {} : { body }),
+  };
+}
+
 /** A Ticket node as GitHub answers it: open, no assignee, blocker or pull request. */
 function ticketNode(
   number: number,
@@ -156,11 +219,12 @@ function ticketNode(
       })),
     },
     closedByPullRequestsReferences: {
-      nodes: pullRequests.map((pullRequest) => ({
-        number: pullRequest.number,
-        state: pullRequest.state,
-        repository: { nameWithOwner: pullRequest.repository },
-      })),
+      nodes: pullRequests.map((pullRequest) =>
+        pullRequestNode({
+          ...pullRequest,
+          base: pullRequest.repository === LIBRARY ? "master" : "main",
+        }),
+      ),
     },
   };
 }
@@ -189,10 +253,11 @@ function specData(
   };
 }
 
-/** The variables of the one query the script sent. */
+/** The variables of the one query of the Spec the script sent. */
 function variables(): unknown {
-  expect(received).toHaveLength(1);
-  const [{ body }] = received;
+  const read = received.filter(({ body }) => !readsIntoNext(body));
+  expect(read).toHaveLength(1);
+  const [{ body }] = read;
   return typeof body === "object" && body !== null && "variables" in body
     ? body.variables
     : undefined;
@@ -369,8 +434,9 @@ describe("spec-frontier", () => {
 
     /**
      * Tickets in every list for @alice: one she holds with @dave, with an
-     * open pull request in each repository and a merged one, and a closed
-     * Ticket, in no list.
+     * open pull request of its repository, one of the Template, which is no
+     * Closing pull request of it, and a merged one; and a closed Ticket, in
+     * no list.
      */
     function everyListTickets(): unknown[] {
       return [
@@ -418,10 +484,7 @@ describe("spec-frontier", () => {
           number: 12,
           title: "Ticket 12",
           assignees: ["alice", "dave"],
-          pullRequests: [
-            { repository: LIBRARY, number: 40 },
-            { repository: TEMPLATE, number: 7 },
-          ],
+          pullRequests: [{ repository: LIBRARY, number: 40 }],
         },
         {
           repository: TEMPLATE,
@@ -475,6 +538,79 @@ describe("spec-frontier", () => {
         owner: "phmilk",
         name: "reforged-ts",
         number: 10,
+      });
+    });
+
+    it("lists a held Ticket's open Closing pull requests into next, ready and draft, each still a repository and a number", async () => {
+      answer = specData([
+        ticketNode(12, {
+          assignees: ["alice"],
+          pullRequests: [{ repository: LIBRARY, number: 40, state: "OPEN" }],
+        }),
+        ticketNode(13, { assignees: ["alice"] }),
+        ticketNode(118, { repository: TEMPLATE, assignees: ["alice"] }),
+      ]);
+      intoNext = {
+        [LIBRARY]: [
+          pullRequestNode({ number: 41, base: "next", body: "Closes #12" }),
+          pullRequestNode({
+            number: 42,
+            base: "next",
+            draft: true,
+            body: "Fixes #13",
+          }),
+          // A keyword naming an issue of the other Board repository closes nothing.
+          pullRequestNode({
+            number: 43,
+            base: "next",
+            body: `Closes ${TEMPLATE}#118`,
+          }),
+        ],
+        [TEMPLATE]: [
+          pullRequestNode({
+            repository: TEMPLATE,
+            number: 9,
+            base: "next",
+            body: "Closes #118",
+          }),
+        ],
+      };
+
+      const result = await run(["10", "--json"]);
+
+      expect(result.code).toBe(0);
+      const printed = JSON.parse(result.stdout) as {
+        held: { number: number; pullRequests: object[] }[];
+      };
+      expect(
+        printed.held.map(({ number, pullRequests }) => [number, pullRequests]),
+      ).toEqual([
+        [
+          12,
+          [
+            { repository: LIBRARY, number: 40 },
+            { repository: LIBRARY, number: 41 },
+          ],
+        ],
+        [13, [{ repository: LIBRARY, number: 42 }]],
+        [118, [{ repository: TEMPLATE, number: 9 }]],
+      ]);
+      expect(Object.keys(printed.held[0].pullRequests[1])).toEqual([
+        "repository",
+        "number",
+      ]);
+    });
+
+    it("exits 1 with nothing on stdout when the open pull requests into next cannot be read", async () => {
+      answer = specData([ticketNode(12, { assignees: ["alice"] })]);
+      intoNextAnswer = { status: 502, body: { message: "Bad Gateway" } };
+
+      const result = await run(["10", "--json"]);
+
+      expect(result).toEqual({
+        code: 1,
+        stdout: "",
+        stderr: "OpenPullRequestsIntoNext answered 502 Bad Gateway.\n",
       });
     });
 
@@ -539,7 +675,7 @@ describe("spec-frontier", () => {
           `- ${TEMPLATE}#117 Ticket 117 (held by @alice)\n` +
           "\n" +
           "Held by @alice:\n" +
-          `- #12 Ticket 12: pull request #40, pull request ${TEMPLATE}#7\n` +
+          "- #12 Ticket 12: pull request #40\n" +
           `- ${TEMPLATE}#117 Ticket 117: no open pull request\n` +
           "\n" +
           "Held by other logins:\n" +

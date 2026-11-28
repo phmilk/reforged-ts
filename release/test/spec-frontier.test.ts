@@ -140,13 +140,13 @@ describe("frontierQuery", () => {
 });
 
 describe("BOARD_REPOSITORIES", () => {
-  it("is the board's own list, which the script copies since it imports nothing", () => {
+  it("is the board's own list, which the script copies since it imports nothing of the board", () => {
     expect(BOARD_REPOSITORIES).toEqual(BOARD);
   });
 });
 
 describe("SPEC_LABEL", () => {
-  it("is among the labels repo-settings applies, which the script copies since it imports nothing", () => {
+  it("is among the labels repo-settings applies, which the script copies since it imports nothing of them", () => {
     expect(LABELS.map(({ name }) => name)).toContain(SPEC_LABEL);
   });
 });
