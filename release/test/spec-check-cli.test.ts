@@ -8,6 +8,21 @@ const TEMPLATE = "phmilk/reforged-ts-template";
 
 const USAGE = "Usage: spec:check <spec> [owner/name] [--json]\n";
 
+/** The remedy that ends the sentence of a gap of Spec #10's Coverage table. */
+const SPLIT = " Remedy: `/split-spec 10`, a human's decision.";
+
+/** The remedy that ends the sentence of a Ticket closed as not planned. */
+const REPLACED =
+  " Remedy: when other Tickets carry its work, its rows go to them and it leaves the Spec's sub-issues" +
+  ' ("A Spec\'s coverage" in docs/agents/issue-tracker.md, the rule for a replaced Ticket); when none does, reopen it.';
+
+/** The remedy that ends the sentence of a criterion of Template #5, closed as not planned. */
+const WITH_5 = ` Remedy: that of ${TEMPLATE}#5, which closed not as completed: the gap goes with it.`;
+
+/** The remedy that ends the sentence of an open Ticket. */
+const DELIVER =
+  ", and the pull request that closes it merges with its criteria checked.";
+
 const gh: Gh = (args) =>
   args.join(" ") === "auth token"
     ? Promise.resolve("gh0\n")
@@ -133,13 +148,13 @@ describe("spec:check", () => {
     expect(result.stdout).toBe(
       `Spec #10 of ${LIBRARY}, "The Spec": 3 items, 2 rows, 3 Tickets.\n` +
         "Not delivered, 7 gaps:\n" +
-        '- No row for the item "It counts.".\n' +
-        '- The row of "It reads the body." names #12, which is not a sub-issue of the Spec.\n' +
-        "- #11 is open, held by @wyller, with 1 criterion unchecked.\n" +
-        `- ${TEMPLATE}#5 closed as NOT_PLANNED, not as completed.\n` +
-        `- ${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".\n` +
-        `- ${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".\n` +
-        `- ${TEMPLATE}#6 is open, held by nobody, with every criterion checked.\n`,
+        `- No row for the item "It counts.".${SPLIT}\n` +
+        `- The row of "It reads the body." names #12, which is not a sub-issue of the Spec.${SPLIT}\n` +
+        `- #11 is open, held by @wyller, with 1 criterion unchecked. Remedy: @wyller delivers it${DELIVER}\n` +
+        `- ${TEMPLATE}#5 closed as NOT_PLANNED, not as completed.${REPLACED}\n` +
+        `- ${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".${WITH_5}\n` +
+        `- ${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".${WITH_5}\n` +
+        `- ${TEMPLATE}#6 is open, held by nobody, with every criterion checked. Remedy: claim it and deliver it${DELIVER}\n`,
     );
   });
 
@@ -162,11 +177,11 @@ describe("spec:check", () => {
 
     expect(none.exitCode).toBe(1);
     expect(none.stdout).toContain(
-      "Not delivered, 1 gap:\n- No Coverage table: the Spec's body has no ## Coverage table section with a table.\n",
+      `Not delivered, 1 gap:\n- No Coverage table: the Spec's body has no ## Coverage table section with a table.${SPLIT}\n`,
     );
     expect(lacking.exitCode).toBe(1);
     expect(lacking.stdout).toContain(
-      '- The row of "It reads the body." quotes the criterion "It writes.", which #11 does not hold.\n',
+      `- The row of "It reads the body." quotes the criterion "It writes.", which #11 does not hold.${SPLIT}\n`,
     );
   });
 
@@ -184,10 +199,11 @@ describe("spec:check", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toContain(
       "Not delivered, 4 gaps:\n" +
-        '- No row for the item "It reads the body.".\n' +
-        '- No row for the item "It prints the verdict.".\n' +
-        '- The row of "It" quotes words found in 2 items of different texts, so it covers none: quote enough to name one.\n' +
-        '- The row of "It sings." quotes no item of the Spec.\n',
+        `- No row for the item "It reads the body.".${SPLIT}\n` +
+        `- No row for the item "It prints the verdict.".${SPLIT}\n` +
+        '- The row of "It" quotes words found in 2 items of different texts, so it covers none. ' +
+        "Remedy: `/split-spec 10`, quoting enough to name one, a human's decision.\n" +
+        `- The row of "It sings." quotes no item of the Spec.${SPLIT}\n`,
     );
   });
 
@@ -300,40 +316,38 @@ describe("spec:check", () => {
           {
             kind: "no-row",
             item: "It counts.",
-            sentence: 'No row for the item "It counts.".',
+            sentence: `No row for the item "It counts.".${SPLIT}`,
           },
           {
             kind: "not-sub-issue",
             item: "It reads the body.",
             ticket: { repository: LIBRARY, number: 12 },
-            sentence:
-              'The row of "It reads the body." names #12, which is not a sub-issue of the Spec.',
+            sentence: `The row of "It reads the body." names #12, which is not a sub-issue of the Spec.${SPLIT}`,
           },
           {
             kind: "open",
             ticket: { repository: LIBRARY, number: 11 },
             assignees: ["wyller"],
             unchecked: 1,
-            sentence:
-              "#11 is open, held by @wyller, with 1 criterion unchecked.",
+            sentence: `#11 is open, held by @wyller, with 1 criterion unchecked. Remedy: @wyller delivers it${DELIVER}`,
           },
           {
             kind: "not-completed",
             ticket: { repository: TEMPLATE, number: 5 },
             reason: "NOT_PLANNED",
-            sentence: `${TEMPLATE}#5 closed as NOT_PLANNED, not as completed.`,
+            sentence: `${TEMPLATE}#5 closed as NOT_PLANNED, not as completed.${REPLACED}`,
           },
           {
             kind: "unchecked",
             ticket: { repository: TEMPLATE, number: 5 },
             criterion: "It reads the body.",
-            sentence: `${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".`,
+            sentence: `${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".${WITH_5}`,
           },
           {
             kind: "no-outcome",
             ticket: { repository: TEMPLATE, number: 5 },
             criterion: "Check whether it can. If so, yes; if not, no.",
-            sentence: `${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".`,
+            sentence: `${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".${WITH_5}`,
           },
         ],
       });
