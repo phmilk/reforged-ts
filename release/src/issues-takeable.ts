@@ -402,14 +402,14 @@ function skippedOf(
   const native = openBlockersOf(issue).map(refJson);
   const sentenceOf = (refs: readonly IssueRef[]) =>
     andList(refs.map((ref) => displayRef(issue.repository, ref)));
-  const identity = {
+  const summary = {
     repository: issue.repository,
     number: issue.number,
     title: issue.title,
   };
   if (failures.length > 0) {
     return {
-      ...identity,
+      ...summary,
       reason: "not-takeable",
       detail: `Not takeable: ${failures.join(", ")}.`,
       blockedBy: native,
@@ -418,7 +418,7 @@ function skippedOf(
   }
   if (missing.length > 0) {
     return {
-      ...identity,
+      ...summary,
       reason: "tracker-error",
       detail: `Its body's "Blocked by" line names ${sentenceOf(missing)}, open, with no native edge: wire ${missing.length === 1 ? "it" : "them"} with the command, then run again.`,
       blockedBy: [...native, ...missing.map(refJson)],
@@ -428,7 +428,7 @@ function skippedOf(
     };
   }
   return {
-    ...identity,
+    ...summary,
     reason: "blocked-outside",
     detail: `Blocked by ${sentenceOf(native.filter((blocker) => !inRun.has(keyOf(blocker))))}, open and neither takeable nor waiting in this answer.`,
     blockedBy: native,
@@ -1134,9 +1134,9 @@ function issueArgument(arg: string): IssueRef | null {
   for (const pattern of ISSUE_ARGUMENTS) {
     const match = pattern.exec(arg);
     if (match === null) continue;
-    const named = match[1] === "" ? LIBRARY : match[1];
+    const written = match[1] === "" ? LIBRARY : match[1];
     const repository = BOARD_REPOSITORIES.find((board) =>
-      sameRepository(board, named),
+      sameRepository(board, written),
     );
     return repository === undefined
       ? null
