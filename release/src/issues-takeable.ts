@@ -159,6 +159,24 @@ const WAYFINDER_PREFIX = "wayfinder:";
 /** The labels of an issue in triage: assigned, it is a triage Claim. */
 export const TRIAGE_LABELS: readonly string[] = ["needs-triage", "needs-info"];
 
+/** Whether two repositories, `owner/name`, are one: GitHub reads them in any case. */
+function sameRepository(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/** Whether two logins are one: GitHub reads them in any case. */
+function sameLogin(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/** Whether `issue` is assigned to `login`, among others or alone. */
+function assignedTo(
+  issue: { assignees: readonly string[] },
+  login: string,
+): boolean {
+  return issue.assignees.some((assignee) => sameLogin(assignee, login));
+}
+
 /** `ref`'s key, a repository's owner and name in any case. */
 function keyOf(ref: IssueRef): string {
   return `${ref.repository.toLowerCase()}#${String(ref.number)}`;
@@ -171,9 +189,21 @@ function fullRef(ref: IssueRef): string {
 
 /** `ref` as written from repository `home`: `#n` there, else in full. */
 function displayRef(home: string, ref: IssueRef): string {
-  return ref.repository.toLowerCase() === home.toLowerCase()
+  return sameRepository(ref.repository, home)
     ? `#${String(ref.number)}`
     : fullRef(ref);
+}
+
+/**
+ * The issues among `named`, those a body's "Blocked by" lines name, that no
+ * native edge of `blockers` names, in their order.
+ */
+function unwired<T extends IssueRef>(
+  blockers: readonly IssueRef[],
+  named: readonly T[],
+): T[] {
+  const wired = new Set(blockers.map(keyOf));
+  return named.filter((ref) => !wired.has(keyOf(ref)));
 }
 
 /** `items` as a sentence's list: `a`, `a and b`, `a, b and c`. */
@@ -236,9 +266,8 @@ function byAge(a: FetchedIssue, b: FetchedIssue): number {
 function openOnBoard(issue: FetchedIssue): boolean {
   return (
     issue.state === "OPEN" &&
-    BOARD_REPOSITORIES.some(
-      (repository) =>
-        repository.toLowerCase() === issue.repository.toLowerCase(),
+    BOARD_REPOSITORIES.some((repository) =>
+      sameRepository(repository, issue.repository),
     )
   );
 }
@@ -260,12 +289,11 @@ function triageClaim(issue: FetchedIssue): boolean {
  * first.
  */
 function claimsOf(read: TrackerRead): FetchedIssue[] {
-  const login = read.login.toLowerCase();
   return uniqueIssues(read)
     .filter(
       (issue) =>
         openOnBoard(issue) &&
-        issue.assignees.some((assignee) => assignee.toLowerCase() === login) &&
+        assignedTo(issue, read.login) &&
         !triageClaim(issue) &&
         !issue.labels.includes(SPEC_LABEL),
     )
@@ -318,9 +346,8 @@ function refJson(ref: IssueRef): IssueRef {
  * native edge from `issue`: a tracker error each.
  */
 function missingEdgesOf(issue: FetchedIssue): BodyBlocker[] {
-  const wired = new Set(issue.blockers.map(keyOf));
-  return issue.bodyBlockers.filter(
-    (blocker) => blocker.state === "OPEN" && !wired.has(keyOf(blocker)),
+  return unwired(issue.blockers, issue.bodyBlockers).filter(
+    (blocker) => blocker.state === "OPEN",
   );
 }
 
@@ -335,15 +362,15 @@ function openBlockersOf(issue: FetchedIssue): Blocker[] {
 }
 
 /**
- * The issues of `run` in the run's order: `run`'s own order, each issue
- * kept after the open blockers it has among them. Each step takes the
- * first issue left whose blockers of the run are all placed, so an issue
- * waits for its blockers without moving them ahead of older ones.
+ * `issues`, those of the run, in the run's order: their own order, each
+ * issue kept after the open blockers it has among them. Each step takes
+ * the first issue left whose blockers of the run are all placed, so an
+ * issue waits for its blockers without moving them ahead of older ones.
  */
-function runOrder(run: readonly FetchedIssue[]): FetchedIssue[] {
-  const inRun = new Set(run.map(keyOf));
+function runOrder(issues: readonly FetchedIssue[]): FetchedIssue[] {
+  const inRun = new Set(issues.map(keyOf));
   const placed = new Set<string>();
-  const left = [...run];
+  const left = [...issues];
   const ordered: FetchedIssue[] = [];
   while (left.length > 0) {
     const index = left.findIndex((issue) =>
@@ -360,26 +387,29 @@ function runOrder(run: readonly FetchedIssue[]): FetchedIssue[] {
 }
 
 /**
- * `issue`, kept out of a run whose issues' keys are `run`, with the first
- * reason that holds: a failure of the rule, a tracker error, or an open
- * native blocker outside the run. Its `blockedBy` is every open blocker
- * that keeps it out: the native ones, and the ones its body names with no
- * edge.
+ * `issue`, kept out of the run whose issues' keys are `inRun`, with the
+ * first reason that holds: a failure of the rule, a tracker error, or an
+ * open native blocker outside the run. Its `blockedBy` is its open native
+ * blockers, and for a tracker error the open ones its body names with no
+ * edge too.
  */
-function skippedOf(issue: FetchedIssue, run: ReadonlySet<string>): SkippedJson {
+function skippedOf(
+  issue: FetchedIssue,
+  inRun: ReadonlySet<string>,
+): SkippedJson {
   const failures = failuresOf(issue);
   const missing = missingEdgesOf(issue);
   const native = openBlockersOf(issue).map(refJson);
-  const named = (refs: readonly IssueRef[]) =>
+  const sentenceOf = (refs: readonly IssueRef[]) =>
     andList(refs.map((ref) => displayRef(issue.repository, ref)));
-  const head = {
+  const identity = {
     repository: issue.repository,
     number: issue.number,
     title: issue.title,
   };
   if (failures.length > 0) {
     return {
-      ...head,
+      ...identity,
       reason: "not-takeable",
       detail: `Not takeable: ${failures.join(", ")}.`,
       blockedBy: native,
@@ -388,9 +418,9 @@ function skippedOf(issue: FetchedIssue, run: ReadonlySet<string>): SkippedJson {
   }
   if (missing.length > 0) {
     return {
-      ...head,
+      ...identity,
       reason: "tracker-error",
-      detail: `Its body's "Blocked by" line names ${named(missing)}, open, with no native edge: wire ${missing.length === 1 ? "it" : "them"} with the command, then run again.`,
+      detail: `Its body's "Blocked by" line names ${sentenceOf(missing)}, open, with no native edge: wire ${missing.length === 1 ? "it" : "them"} with the command, then run again.`,
       blockedBy: [...native, ...missing.map(refJson)],
       command: missing
         .map((blocker) => wireCommand(issue, blocker))
@@ -398,9 +428,9 @@ function skippedOf(issue: FetchedIssue, run: ReadonlySet<string>): SkippedJson {
     };
   }
   return {
-    ...head,
+    ...identity,
     reason: "blocked-outside",
-    detail: `Blocked by ${named(native.filter((blocker) => !run.has(keyOf(blocker))))}, open and neither takeable nor waiting in this answer.`,
+    detail: `Blocked by ${sentenceOf(native.filter((blocker) => !inRun.has(keyOf(blocker))))}, open and neither takeable nor waiting in this answer.`,
     blockedBy: native,
     command: null,
   };
@@ -414,41 +444,41 @@ export function takeableQuery(read: TrackerRead): AnswerJson {
     (issue) =>
       failuresOf(issue).length === 0 && missingEdgesOf(issue).length === 0,
   );
-  // The least set closed under "every open blocker is in it": the takeable
-  // issues, then what waits only on them, until nothing joins.
-  const run = new Set(
-    eligible.filter((issue) => openBlockersOf(issue).length === 0).map(keyOf),
-  );
+  // The run: the least set closed under "every open blocker is in it", the
+  // takeable issues, then what waits only on them, until nothing joins.
+  const inRun = new Set<string>();
   for (let grown = true; grown;) {
     grown = false;
     for (const issue of eligible) {
       if (
-        !run.has(keyOf(issue)) &&
-        openBlockersOf(issue).every((blocker) => run.has(keyOf(blocker)))
+        !inRun.has(keyOf(issue)) &&
+        openBlockersOf(issue).every((blocker) => inRun.has(keyOf(blocker)))
       ) {
-        run.add(keyOf(issue));
+        inRun.add(keyOf(issue));
         grown = true;
       }
     }
   }
-  const ordered = runOrder(eligible.filter((issue) => run.has(keyOf(issue))));
+  const takeable: FetchedIssue[] = [];
+  const waiting: FetchedIssue[] = [];
+  for (const issue of runOrder(
+    eligible.filter((issue) => inRun.has(keyOf(issue))),
+  )) {
+    (openBlockersOf(issue).length === 0 ? takeable : waiting).push(issue);
+  }
   const skipped = candidates
     .filter(
       (issue) =>
-        !run.has(keyOf(issue)) && (read.given !== null || outsideSpec(issue)),
+        !inRun.has(keyOf(issue)) && (read.given !== null || outsideSpec(issue)),
     )
-    .map((issue) => skippedOf(issue, run));
+    .map((issue) => skippedOf(issue, inRun));
   return {
     login: read.login,
-    takeable: ordered
-      .filter((issue) => openBlockersOf(issue).length === 0)
-      .map(issueJson),
-    waiting: ordered
-      .filter((issue) => openBlockersOf(issue).length > 0)
-      .map((issue) => ({
-        ...issueJson(issue),
-        blockedBy: openBlockersOf(issue).map(refJson),
-      })),
+    takeable: takeable.map(issueJson),
+    waiting: waiting.map((issue) => ({
+      ...issueJson(issue),
+      blockedBy: openBlockersOf(issue).map(refJson),
+    })),
     held: claims.filter(outsideSpec).map((issue) => ({
       ...issueJson(issue),
       pullRequests: issue.pullRequests.map(refJson),
@@ -814,8 +844,8 @@ const CODE_SPAN = /(`+)[^`]*?\1/g;
  */
 function blockedByLines(body: string, repository: string): IssueRef[] {
   const found = new Map<string, IssueRef>();
-  const add = (named: string | undefined, number: string) => {
-    const ref = { repository: named ?? repository, number: Number(number) };
+  const add = (written: string | undefined, number: string) => {
+    const ref = { repository: written ?? repository, number: Number(number) };
     if (!found.has(keyOf(ref))) found.set(keyOf(ref), ref);
   };
   let fence = false;
@@ -940,39 +970,35 @@ async function readTracker(
       nodes.push(...(await readIssuePages(api, READY_QUERY, repository)));
     }
   } else {
-    const read = await readByNumber(api, given, ISSUE_FIELDS, false);
-    read.forEach((node, index) => {
+    const givenNodes = await readByNumber(api, given, ISSUE_FIELDS, false);
+    givenNodes.forEach((node, index) => {
       if (at(node, "__typename") !== "Issue") {
         throw new IssuesTakeableError(
           `${fullRef(given[index])} is a pull request, not an issue.`,
         );
       }
     });
-    nodes.push(...read);
+    nodes.push(...givenNodes);
   }
   const issues = [
     ...new Map(
       nodes.map((node) => {
-        const read = readIssueOf(node);
-        return [keyOf(read.issue), read];
+        const issueRead = readIssueOf(node);
+        return [keyOf(issueRead.issue), issueRead];
       }),
     ).values(),
   ];
-  const unwired = new Map<string, IssueRef>();
+  const toResolve = new Map<string, IssueRef>();
   for (const { issue, named } of issues) {
-    const wired = new Set(issue.blockers.map(keyOf));
-    for (const ref of named) {
-      if (!wired.has(keyOf(ref))) unwired.set(keyOf(ref), ref);
+    for (const ref of unwired(issue.blockers, named)) {
+      toResolve.set(keyOf(ref), ref);
     }
   }
-  const resolved = await readNamed(api, [...unwired.values()]);
-  const own = login.toLowerCase();
+  const resolved = await readNamed(api, [...toResolve.values()]);
   const repositories = [
     ...new Set(
       issues
-        .filter(({ issue }) =>
-          issue.assignees.some((assignee) => assignee.toLowerCase() === own),
-        )
+        .filter(({ issue }) => assignedTo(issue, login))
         .map(({ issue }) => issue.repository),
     ),
   ];
@@ -1109,8 +1135,8 @@ function issueArgument(arg: string): IssueRef | null {
     const match = pattern.exec(arg);
     if (match === null) continue;
     const named = match[1] === "" ? LIBRARY : match[1];
-    const repository = BOARD_REPOSITORIES.find(
-      (board) => board.toLowerCase() === named.toLowerCase(),
+    const repository = BOARD_REPOSITORIES.find((board) =>
+      sameRepository(board, named),
     );
     return repository === undefined
       ? null
