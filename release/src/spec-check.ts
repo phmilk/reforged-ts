@@ -393,6 +393,10 @@ const plural = (count: number, one: string, many: string): string =>
 const displayRef = (home: string, ref: IssueRef): string =>
   ref.repository === home ? `#${String(ref.number)}` : issueKey(ref);
 
+/** `assignees` as mentions: "@alice, @bob". */
+const mentions = (assignees: readonly string[]): string =>
+  assignees.map((login) => `@${login}`).join(", ");
+
 /** What `gap` states, its Tickets named from repository `home`. */
 function gapFact(home: string, gap: Gap): string {
   switch (gap.kind) {
@@ -414,7 +418,7 @@ function gapFact(home: string, gap: Gap): string {
       return `The row of "${gap.item}" quotes the criterion "${gap.criterion}", which ${displayRef(home, gap.ticket)} does not hold.`;
     case "open":
       return `${displayRef(home, gap.ticket)} is open, held by ${
-        gap.assignees.length === 0 ? "nobody" : logins(gap.assignees)
+        gap.assignees.length === 0 ? "nobody" : mentions(gap.assignees)
       }, ${
         gap.unchecked === 0
           ? "with every criterion checked"
@@ -429,22 +433,22 @@ function gapFact(home: string, gap: Gap): string {
   }
 }
 
-/** `assignees` as mentions: "@alice, @bob". */
-const logins = (assignees: readonly string[]): string =>
-  assignees.map((login) => `@${login}`).join(", ");
-
 /**
- * What fills `gap` of Spec `spec`, `replaced` telling whether a Ticket
- * closed otherwise than as completed. A gap of the Coverage table goes to
- * `/split-spec`, a human's decision; no other gap does, since no split
- * fills it (#1085).
+ * What fills `gap` of Spec `spec`, `closedNotCompleted` telling whether a
+ * Ticket closed otherwise than as completed. A gap of the Coverage table
+ * goes to `/split-spec`, a human's decision, run where the Spec lives; no
+ * other gap does, since no split fills it (#1085).
  */
 function gapRemedy(
   spec: IssueRef,
   gap: Gap,
-  replaced: (ticket: IssueRef) => boolean,
+  closedNotCompleted: (ticket: IssueRef) => boolean,
 ): string {
-  const split = `\`/split-spec ${String(spec.number)}\``;
+  const split =
+    `\`/split-spec ${String(spec.number)}\`` +
+    (spec.repository === BOARD_REPOSITORIES[0]
+      ? ""
+      : ` in a checkout of ${spec.repository}`);
   switch (gap.kind) {
     case "no-table":
     case "no-row":
@@ -460,17 +464,17 @@ function gapRemedy(
       return `${
         gap.assignees.length === 0
           ? "claim it and deliver it"
-          : `${logins(gap.assignees)} delivers it`
+          : `${mentions(gap.assignees)} delivers it`
       }, and the pull request that closes it merges with its criteria checked.`;
     case "not-completed":
       return (
         "when other Tickets carry its work, its rows go to them and it leaves the Spec's sub-issues " +
-        `("A Spec's coverage" in docs/agents/issue-tracker.md, the rule for a replaced Ticket); when none does, reopen it.`
+        `("The coverage rule" in docs/agents/issue-tracker.md, on a Ticket whose work other Tickets carry); when none does, reopen it.`
       );
     case "unchecked":
     case "no-outcome": {
       const ticket = displayRef(spec.repository, gap.ticket);
-      if (replaced(gap.ticket)) {
+      if (closedNotCompleted(gap.ticket)) {
         return `that of ${ticket}, which closed not as completed: the gap goes with it.`;
       }
       const fill =
@@ -489,13 +493,19 @@ export function describeGaps(spec: IssueRef, gaps: readonly Gap[]): string[] {
   const notCompleted = gaps.flatMap((gap) =>
     gap.kind === "not-completed" ? [gap.ticket] : [],
   );
-  const replaced = (ticket: IssueRef) =>
+  const closedNotCompleted = (ticket: IssueRef) =>
     notCompleted.some((candidate) => sameIssue(candidate, ticket));
   return gaps.map(
     (gap) =>
-      `${gapFact(spec.repository, gap)} Remedy: ${gapRemedy(spec, gap, replaced)}`,
+      `${gapFact(spec.repository, gap)} Remedy: ${gapRemedy(spec, gap, closedNotCompleted)}`,
   );
 }
+
+/** `gaps` of Spec `spec` as a Markdown list, one `- ` line each. */
+export const gapList = (spec: IssueRef, gaps: readonly Gap[]): string =>
+  describeGaps(spec, gaps)
+    .map((sentence) => `- ${sentence}\n`)
+    .join("");
 
 /** What the verdict counts: "3 items, 3 rows, 2 Tickets". */
 export const verdictCounts = (verdict: Verdict): string =>
@@ -522,9 +532,7 @@ export function renderVerdict(spec: FetchedSpec, verdict: Verdict): string {
   return (
     head +
     `Not delivered, ${gapCount(verdict)}:\n` +
-    describeGaps(spec, verdict.gaps)
-      .map((sentence) => `- ${sentence}\n`)
-      .join("")
+    gapList(spec, verdict.gaps)
   );
 }
 

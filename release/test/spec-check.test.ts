@@ -531,6 +531,16 @@ describe("describeGaps", () => {
     ]);
   });
 
+  it("sends a gap of a Template Spec's Coverage table to `/split-spec` in a checkout of the Template", () => {
+    expect(
+      describeGaps({ repository: TEMPLATE, number: 5 }, [
+        { kind: "no-row", item: "It reads." },
+      ]),
+    ).toEqual([
+      `No row for the item "It reads.". Remedy: \`/split-spec 5\` in a checkout of ${TEMPLATE}, a human's decision.`,
+    ]);
+  });
+
   it("has an open Ticket delivered, or claimed first when nobody holds it", () => {
     expect(
       sentence({
@@ -557,7 +567,7 @@ describe("describeGaps", () => {
     ).toBe(
       `${TEMPLATE}#5 closed as NOT_PLANNED, not as completed.` +
         " Remedy: when other Tickets carry its work, its rows go to them and it leaves the Spec's sub-issues" +
-        ' ("A Spec\'s coverage" in docs/agents/issue-tracker.md, the rule for a replaced Ticket); when none does, reopen it.',
+        ' ("The coverage rule" in docs/agents/issue-tracker.md, on a Ticket whose work other Tickets carry); when none does, reopen it.',
     );
   });
 

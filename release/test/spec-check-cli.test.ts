@@ -14,10 +14,10 @@ const SPLIT = " Remedy: `/split-spec 10`, a human's decision.";
 /** The remedy that ends the sentence of a Ticket closed as not planned. */
 const REPLACED =
   " Remedy: when other Tickets carry its work, its rows go to them and it leaves the Spec's sub-issues" +
-  ' ("A Spec\'s coverage" in docs/agents/issue-tracker.md, the rule for a replaced Ticket); when none does, reopen it.';
+  ' ("The coverage rule" in docs/agents/issue-tracker.md, on a Ticket whose work other Tickets carry); when none does, reopen it.';
 
 /** The remedy that ends the sentence of a criterion of Template #5, closed as not planned. */
-const WITH_5 = ` Remedy: that of ${TEMPLATE}#5, which closed not as completed: the gap goes with it.`;
+const GOES_WITH_5 = ` Remedy: that of ${TEMPLATE}#5, which closed not as completed: the gap goes with it.`;
 
 /** The remedy that ends the sentence of an open Ticket. */
 const DELIVER =
@@ -152,8 +152,8 @@ describe("spec:check", () => {
         `- The row of "It reads the body." names #12, which is not a sub-issue of the Spec.${SPLIT}\n` +
         `- #11 is open, held by @wyller, with 1 criterion unchecked. Remedy: @wyller delivers it${DELIVER}\n` +
         `- ${TEMPLATE}#5 closed as NOT_PLANNED, not as completed.${REPLACED}\n` +
-        `- ${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".${WITH_5}\n` +
-        `- ${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".${WITH_5}\n` +
+        `- ${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".${GOES_WITH_5}\n` +
+        `- ${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".${GOES_WITH_5}\n` +
         `- ${TEMPLATE}#6 is open, held by nobody, with every criterion checked. Remedy: claim it and deliver it${DELIVER}\n`,
     );
   });
@@ -341,13 +341,13 @@ describe("spec:check", () => {
             kind: "unchecked",
             ticket: { repository: TEMPLATE, number: 5 },
             criterion: "It reads the body.",
-            sentence: `${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".${WITH_5}`,
+            sentence: `${TEMPLATE}#5 leaves a criterion unchecked: "It reads the body.".${GOES_WITH_5}`,
           },
           {
             kind: "no-outcome",
             ticket: { repository: TEMPLATE, number: 5 },
             criterion: "Check whether it can. If so, yes; if not, no.",
-            sentence: `${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".${WITH_5}`,
+            sentence: `${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can. If so, yes; if not, no.".${GOES_WITH_5}`,
           },
         ],
       });
