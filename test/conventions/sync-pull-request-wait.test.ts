@@ -13,19 +13,15 @@ import { read } from "./repository.js";
 const SKILL = ".claude/skills/ship-spec/SKILL.md";
 const TEMPLATE_TICKETS = ".claude/skills/ship-spec/template-tickets.md";
 const IMPLEMENTER = ".claude/skills/ship-spec/implementer.md";
-
-// The section of template-tickets.md, code blocks included.
-function versionSection(): string {
-  const all = lines(read(TEMPLATE_TICKETS));
-  const start = all.indexOf("## A library version not yet published");
-  const end = all.findIndex((line, i) => i > start && line.startsWith("## "));
-  expect(start, "the section exists").toBeGreaterThan(-1);
-  return all.slice(start + 1, end === -1 ? undefined : end).join("\n");
-}
+const HEADING = "## A library version not yet published";
 
 describe('template-tickets.md, "A library version not yet published"', () => {
+  const prose = section(read(TEMPLATE_TICKETS), HEADING) ?? [];
+  const text = (
+    section(read(TEMPLATE_TICKETS), HEADING, { code: true }) ?? []
+  ).join("\n");
+
   it("looks for the Template's open sync pull requests, on their sync/ branch, after npm holds the version", () => {
-    const text = versionSection();
     expect(text).toContain(
       "gh pr list -R phmilk/reforged-ts-template --state open --base main",
     );
@@ -36,34 +32,34 @@ describe('template-tickets.md, "A library version not yet published"', () => {
   });
 
   it("reads the range the sync pull request's head gives the package", () => {
-    expect(versionSection()).toContain(
+    expect(text).toContain(
       "repos/phmilk/reforged-ts-template/contents/package.json?ref=<branch>",
     );
   });
 
-  it("stops the Ticket before its work, its Stopping comment naming the sync pull request", () => {
-    const prose = (
-      section(
-        read(TEMPLATE_TICKETS),
-        "## A library version not yet published",
-      ) ?? []
-    ).join("\n");
-    expect(prose).toMatch(
-      /brought by an open sync pull request[^]*stops before its work/i,
+  it("counts a sync run still going as a sync pull request, since its pull request opens when it ends", () => {
+    expect(text).toContain(
+      "gh run list -R phmilk/reforged-ts-template --workflow sync.yml --branch main",
     );
-    expect(prose).toContain("names each sync pull request");
+  });
+
+  it("stops the Ticket before its work, its Stopping comment naming the sync pull request", () => {
+    const stop = prose.find((line) =>
+      line.startsWith("- **Brought by an open sync pull request:**"),
+    );
+    expect(stop, "the stop's bullet").toBeDefined();
+    expect(stop).toContain("names each sync pull request");
+    expect(prose.join("\n")).toContain(
+      "Otherwise the Ticket stops before its work",
+    );
   });
 
   it("resumes the Ticket once the sync pull request has merged", () => {
-    const resuming = (
-      section(
-        read(TEMPLATE_TICKETS),
-        "## A library version not yet published",
-      ) ?? []
-    ).find((line) => line.startsWith("**Resuming it.**"));
+    const resuming = prose.find((line) => line.startsWith("**Resuming it.**"));
     expect(resuming).toBeDefined();
-    expect(resuming).toContain("sync pull request");
-    expect(resuming).toContain("merged");
+    expect(resuming).toContain(
+      "the sync pull request it waited for has merged",
+    );
   });
 });
 

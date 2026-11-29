@@ -26,14 +26,30 @@ export function headings(text: string, level: "##" | "###"): string[] {
 }
 
 // The lines under a heading, up to the next heading of the same or a higher
-// level; undefined when the heading is missing.
-export function section(text: string, heading: string): string[] | undefined {
-  const all = proseLines(text);
-  const start = all.indexOf(heading);
+// level; undefined when the heading is missing. With `code`, the lines of
+// its fenced code blocks too.
+export function section(
+  text: string,
+  heading: string,
+  { code = false }: { code?: boolean } = {},
+): string[] | undefined {
+  // Each line, and whether it is prose (as proseLines reads it), where a `#`
+  // starts a heading.
+  let fenced = false;
+  const all = lines(text)
+    .map((line) => {
+      if (line.startsWith("```")) fenced = !fenced;
+      return { line, prose: !fenced };
+    })
+    .filter(({ prose }) => code || prose);
+  const start = all.findIndex(({ line, prose }) => prose && line === heading);
   if (start === -1) return undefined;
   const level = heading.indexOf(" ");
   const end = all.findIndex(
-    (line, i) => i > start && /^#+ /.test(line) && line.indexOf(" ") <= level,
+    ({ line, prose }, i) =>
+      i > start && prose && /^#+ /.test(line) && line.indexOf(" ") <= level,
   );
-  return all.slice(start + 1, end === -1 ? undefined : end);
+  return all
+    .slice(start + 1, end === -1 ? undefined : end)
+    .map(({ line }) => line);
 }
