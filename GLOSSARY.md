@@ -265,7 +265,7 @@ A reversible choice an Agent makes on its own, with a reason, where the issue, t
 _Avoid_: assumption, guess, decision (alone)
 
 **Open decision**:
-A choice an Agent met that is not its to make, stated in the pull request's body for a human; while one is open, the pull request does not auto-merge.
+A choice an Agent met that is not its to make: put to the Collaborator as a question when the session can ask, else stated in the pull request's body for a human. Answered, it is decided and holds nothing; while one is open, the pull request does not auto-merge.
 _Avoid_: open question, blocker (an issue that blocks a Ticket), TODO
 
 **Probe**:
