@@ -14,11 +14,11 @@ import { lines } from "./markdown.js";
 import { folderFiles, read, root } from "./repository.js";
 
 // The lock's folder name.
-const name = "pnpm-check.lock";
+const lockName = "pnpm-check.lock";
 
 // The lock, as a command names it: the folder in the common git folder, by
 // its absolute path.
-const lock = `"$(git rev-parse --path-format=absolute --git-common-dir)/${name}"`;
+const lock = `"$(git rev-parse --path-format=absolute --git-common-dir)/${lockName}"`;
 
 // The lock's old name, which only the removal of its leftover names.
 const leftover = "ship-spec-check.lock";
@@ -70,17 +70,18 @@ function lockFolders(command: string): string[] {
 function namesOnlyTheLock(command: string): boolean {
   const count = (part: string) => command.split(part).length - 1;
   return (
-    lockFolders(command).every((folder) => folder === name) &&
-    count(name) === count(lock)
+    lockFolders(command).every((folder) => folder === lockName) &&
+    count(lockName) === count(lock)
   );
 }
 
-// Whether a command removes the leftover of the old lock, found by `find`
-// once it is older than two hours.
+// The removal of the old lock's leftover: `find` on its folder in the common
+// git folder, removed once it is older than two hours.
+const leftoverRemoval = `find ${lock.replace(lockName, leftover)} -maxdepth 0 -mmin +120 -exec rm -rf {} +`;
+
+// Whether a command removes the leftover of the old lock.
 function removesLeftover(command: string): boolean {
-  return /\bfind "[^"]*\/ship-spec-check\.lock" -maxdepth 0 -mmin \+120 -exec rm -rf \{\} \+/.test(
-    command,
-  );
+  return command.includes(leftoverRemoval);
 }
 
 // The commands of a file that name a `.lock` folder other than the lock,
@@ -94,6 +95,8 @@ function strayLockCommands(file: string, text: string): Line[] {
 
 // Whether a line naming the old lock is a stale-lock step that removes its
 // leftover: a list item about the stale lock with a command that removes it.
+// The words "stale lock" are those of each skill's step, "Clear a stale
+// lock": a step reworded without them names the old lock outside it.
 function isLeftoverStep(line: string): boolean {
   return (
     /^\s*(?:\d+\.|-)\s/.test(line) &&
@@ -144,6 +147,7 @@ describe("a command of the check lock", () => {
     "run `mkdir .git/pnpm-check.lock` first",
     'mkdir "$lock" "$(git rev-parse --path-format=absolute --git-common-dir)/other.lock"',
     'rm -rf "$(git rev-parse --path-format=absolute --git-common-dir)/ship-spec-check.lock"',
+    'find "$(git rev-parse --path-format=absolute --git-dir)/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} +',
   ])("is stray in %s", (line) => {
     expect(strayLockCommands("SKILL.md", asMarkdown(line))).not.toEqual([]);
   });
@@ -159,7 +163,7 @@ describe("a command of the check lock", () => {
     expect(strayLockCommands("SKILL.md", asMarkdown(line))).toEqual([]);
   });
 
-  it("is a line of a script, outside Markdown", () => {
+  it("is stray in a line of a script, outside Markdown", () => {
     expect(
       strayLockCommands(
         "template.sh",
@@ -199,7 +203,7 @@ describe("a command of the check lock", () => {
 describe("the old lock, ship-spec-check.lock", () => {
   it.each([
     '2. **Clear a stale lock.** Also remove a leftover: `find "$(git rev-parse --path-format=absolute --git-common-dir)/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} +`.',
-    '   1. **Clear a stale lock** (below), the leftover included: `find "$dir/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} + 2>/dev/null`',
+    '   1. **Clear a stale lock** (below), the leftover included: `find "$(git rev-parse --path-format=absolute --git-common-dir)/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} + 2>/dev/null`',
   ])("is named by a stale-lock step that removes it in %s", (line) => {
     expect(isLeftoverStep(line)).toBe(true);
   });
@@ -207,9 +211,9 @@ describe("the old lock, ship-spec-check.lock", () => {
   it.each([
     "The lock was once named `ship-spec-check.lock`.",
     '2. **Clear a stale lock.** `rm -rf "$(git rev-parse --git-common-dir)/ship-spec-check.lock"`',
-    '2. **Clear a stale lock.** `find "$dir/ship-spec-check.lock" -mmin +120`, then remove it',
-    '- its folder is older: `find "$dir/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} +`',
-    'find "$dir/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} +',
+    '2. **Clear a stale lock.** `find "$(git rev-parse --path-format=absolute --git-common-dir)/ship-spec-check.lock" -mmin +120`, then remove it',
+    '- its folder is older: `find "$(git rev-parse --path-format=absolute --git-common-dir)/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} +`',
+    'find "$(git rev-parse --path-format=absolute --git-common-dir)/ship-spec-check.lock" -maxdepth 0 -mmin +120 -exec rm -rf {} +',
   ])("is named outside such a step in %s", (line) => {
     expect(isLeftoverStep(line)).toBe(false);
   });
