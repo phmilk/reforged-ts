@@ -74,7 +74,7 @@ The library releases before the Template consumes a new version: the release pub
      The version is the `newVersion` of the package's entry under `releases` in `$status/status.json`. Remove the worktree afterwards (`git worktree remove --force "$status"`).
 
 5. **Published or not:** `npm view <package>@<version> version` prints the version when npm holds it; an error (`E404`) means it does not.
-6. **Brought by an open sync pull request or not**, for each published version the Template's `origin/main` does not install yet: the range its `package.json` gives the package is neither `^<version>` nor `^` of a later version, or names no range at all (a package the Template takes up for the first time). The sync opens one pull request per release, on the branch `sync/<tag>` against `main`, and a Template maintainer merges it ([`docs/release.md`](https://github.com/phmilk/reforged-ts/blob/master/docs/release.md#the-template-dispatch), "The Template dispatch"). List the open ones:
+6. **Brought by an open sync pull request or not**, for each published version the Template's `origin/main` does not install yet: the range its `package.json` gives the package is neither `^<version>` nor `^` of a later version, or names no range at all (a package the Template takes up for the first time). The sync opens one pull request per release, on the branch `sync/<tag>` against `main`, and the maintainer merges it ([`docs/release.md`](https://github.com/phmilk/reforged-ts/blob/master/docs/release.md#the-template-dispatch), "The Template dispatch"). List the open ones:
 
    ```sh
    gh pr list -R phmilk/reforged-ts-template --state open --base main --json number,headRefName \
@@ -92,7 +92,7 @@ The library releases before the Template consumes a new version: the release pub
    The sync opens its pull request only when its run ends, its install, build and check done, so a release just published may have its run still going and no pull request yet. A run of `sync.yml` on `main` not yet completed counts as a sync pull request that brings every published version, named by its run's link:
 
    ```sh
-   gh run list -R phmilk/reforged-ts-template --workflow sync.yml --branch main --json databaseId,status,url \
+   gh run list -R phmilk/reforged-ts-template --workflow sync.yml --branch main --json status,url \
      --jq '.[] | select(.status != "completed") | .url'
    ```
 
@@ -101,7 +101,7 @@ When npm holds every version and no open sync pull request brings one, work the 
 Otherwise the Ticket stops before its work, like a Probe Ticket on a machine without the game ([Stopping](SKILL.md#stopping)), with no worktree and no branch:
 
 - **Unpublished:** when any version is unpublished, its "Stopping" comment names each unpublished `<package>@<version>`, the library pull request it carries in full form (`phmilk/reforged-ts#<pr>`, since a bare `#<pr>` on a Template issue links into the Template), and that it resumes once the maintainer's release publishes it.
-- **Brought by an open sync pull request:** when a version is published but brought by an open sync pull request, the Ticket waits for that pull request rather than install the version itself: both would change `package.json` and `pnpm-lock.yaml`, and whichever merges second conflicts (in the run of Spec phmilk/reforged-ts#970, phmilk/reforged-ts-template#167 merged first and left the sync pull request #165 `DIRTY`). Its "Stopping" comment names each sync pull request (`#<pr>`, in the Template, or the link of a sync run still going), the `<package>@<version>` it brings, and that the Ticket resumes once a Template maintainer merges it.
+- **Brought by an open sync pull request:** when a version is published but brought by an open sync pull request, the Ticket waits for that pull request rather than install the version itself: both would change `package.json` and `pnpm-lock.yaml`, and whichever merges second conflicts (in the run of Spec phmilk/reforged-ts#970, phmilk/reforged-ts-template#167 merged first and left the sync pull request #165 `DIRTY`). Its "Stopping" comment names each sync pull request (`#<pr>`, in the Template, or the link of a sync run still going), the `<package>@<version>` it brings, and that the Ticket resumes once the maintainer merges it (for a run, the pull request it opens).
 
 The versions and the sync pull requests are recomputed at each run, never read back from that comment, since more changesets may land and more releases sync meanwhile.
 

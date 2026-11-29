@@ -17,28 +17,28 @@ const HEADING = "## A library version not yet published";
 
 describe('template-tickets.md, "A library version not yet published"', () => {
   const prose = section(read(TEMPLATE_TICKETS), HEADING) ?? [];
-  const text = (
+  const steps = (
     section(read(TEMPLATE_TICKETS), HEADING, { code: true }) ?? []
   ).join("\n");
 
   it("looks for the Template's open sync pull requests, on their sync/ branch, after npm holds the version", () => {
-    expect(text).toContain(
+    expect(steps).toContain(
       "gh pr list -R phmilk/reforged-ts-template --state open --base main",
     );
-    expect(text).toContain('startswith("sync/")');
-    expect(text.indexOf("npm view <package>@<version> version")).toBeLessThan(
-      text.indexOf('startswith("sync/")'),
+    expect(steps).toContain('startswith("sync/")');
+    expect(steps.indexOf("npm view <package>@<version> version")).toBeLessThan(
+      steps.indexOf('startswith("sync/")'),
     );
   });
 
   it("reads the range the sync pull request's head gives the package", () => {
-    expect(text).toContain(
+    expect(steps).toContain(
       "repos/phmilk/reforged-ts-template/contents/package.json?ref=<branch>",
     );
   });
 
   it("counts a sync run still going as a sync pull request, since its pull request opens when it ends", () => {
-    expect(text).toContain(
+    expect(steps).toContain(
       "gh run list -R phmilk/reforged-ts-template --workflow sync.yml --branch main",
     );
   });
@@ -69,7 +69,9 @@ describe("the implementer's step 1", () => {
       line.startsWith("1. `pnpm install` in the worktree."),
     );
     expect(step).toBeDefined();
-    expect(step).toContain("no open sync pull request brings");
+    expect(step).toContain(
+      "no open sync pull request or sync run still going brings",
+    );
   });
 });
 

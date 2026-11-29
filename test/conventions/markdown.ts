@@ -7,14 +7,22 @@ export function lines(text: string): string[] {
   return all.at(-1) === "" ? all.slice(0, -1) : all;
 }
 
+// Each line of a Markdown file, and whether it is prose: outside fenced code
+// blocks, where a `#` starts a heading.
+function markedLines(text: string): { line: string; prose: boolean }[] {
+  let fenced = false;
+  return lines(text).map((line) => {
+    if (line.startsWith("```")) fenced = !fenced;
+    return { line, prose: !fenced };
+  });
+}
+
 // The lines of a Markdown file outside fenced code blocks, where a `#` starts
 // a heading.
 export function proseLines(text: string): string[] {
-  let fenced = false;
-  return lines(text).filter((line) => {
-    if (line.startsWith("```")) fenced = !fenced;
-    return !fenced;
-  });
+  return markedLines(text)
+    .filter(({ prose }) => prose)
+    .map(({ line }) => line);
 }
 
 // The headings of one level, without their `#`s.
@@ -33,15 +41,7 @@ export function section(
   heading: string,
   { code = false }: { code?: boolean } = {},
 ): string[] | undefined {
-  // Each line, and whether it is prose (as proseLines reads it), where a `#`
-  // starts a heading.
-  let fenced = false;
-  const all = lines(text)
-    .map((line) => {
-      if (line.startsWith("```")) fenced = !fenced;
-      return { line, prose: !fenced };
-    })
-    .filter(({ prose }) => code || prose);
+  const all = markedLines(text).filter(({ prose }) => code || prose);
   const start = all.findIndex(({ line, prose }) => prose && line === heading);
   if (start === -1) return undefined;
   const level = heading.indexOf(" ");
