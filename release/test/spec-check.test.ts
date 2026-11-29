@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   coverageVerdict,
+  describeGaps,
   type FetchedSpec,
   type FetchedTicket,
+  type Gap,
 } from "../src/spec-check.js";
 
 const LIBRARY = "phmilk/reforged-ts";
@@ -484,6 +486,122 @@ describe("coverageVerdict", () => {
         criterion:
           "**Check whether** the token can write the Spec. If it can, it does; if not, it comments.",
       },
+    ]);
+  });
+});
+
+describe("describeGaps", () => {
+  const SPEC = { repository: LIBRARY, number: 10 };
+  const T11 = { repository: LIBRARY, number: 11 };
+  const T5 = { repository: TEMPLATE, number: 5 };
+  const SPLIT = " Remedy: `/split-spec 10`, a human's decision.";
+  const sentence = (gap: Gap) => describeGaps(SPEC, [gap])[0];
+
+  it("sends each gap of the Coverage table to `/split-spec`, and no other gap", () => {
+    expect(
+      describeGaps(SPEC, [
+        { kind: "no-table" },
+        { kind: "no-row", item: "It reads." },
+        { kind: "no-item", item: "It sings." },
+        { kind: "ambiguous-row", item: "It", items: 2 },
+        { kind: "no-ticket", item: "It reads." },
+        { kind: "not-sub-issue", item: "It reads.", ticket: T11 },
+        { kind: "outside-board", item: "It reads.", ticket: T5 },
+        {
+          kind: "no-criterion",
+          item: "It reads.",
+          ticket: T11,
+          criterion: "It writes",
+        },
+      ]),
+    ).toEqual([
+      "No Coverage table: the Spec's body has no ## Coverage table section with a table." +
+        SPLIT,
+      'No row for the item "It reads.".' + SPLIT,
+      'The row of "It sings." quotes no item of the Spec.' + SPLIT,
+      'The row of "It" quotes words found in 2 items of different texts, so it covers none.' +
+        " Remedy: `/split-spec 10`, quoting enough to name one, a human's decision.",
+      'The row of "It reads." names no Ticket.' + SPLIT,
+      'The row of "It reads." names #11, which is not a sub-issue of the Spec.' +
+        SPLIT,
+      `The row of "It reads." names ${TEMPLATE}#5, a sub-issue of the Spec outside the Board repositories (${LIBRARY}, ${TEMPLATE}), so no Ticket.` +
+        SPLIT,
+      'The row of "It reads." quotes the criterion "It writes", which #11 does not hold.' +
+        SPLIT,
+    ]);
+  });
+
+  it("sends a gap of a Template Spec's Coverage table to `/split-spec` in a checkout of the Template", () => {
+    expect(
+      describeGaps({ repository: TEMPLATE, number: 5 }, [
+        { kind: "no-row", item: "It reads." },
+      ]),
+    ).toEqual([
+      `No row for the item "It reads.". Remedy: \`/split-spec 5\` in a checkout of ${TEMPLATE}, a human's decision.`,
+    ]);
+  });
+
+  it("has an open Ticket delivered, or claimed first when nobody holds it", () => {
+    expect(
+      sentence({
+        kind: "open",
+        ticket: T11,
+        assignees: ["wyller"],
+        unchecked: 1,
+      }),
+    ).toBe(
+      "#11 is open, held by @wyller, with 1 criterion unchecked." +
+        " Remedy: @wyller delivers it, and the pull request that closes it merges with its criteria checked.",
+    );
+    expect(
+      sentence({ kind: "open", ticket: T11, assignees: [], unchecked: 0 }),
+    ).toBe(
+      "#11 is open, held by nobody, with every criterion checked." +
+        " Remedy: claim it and deliver it, and the pull request that closes it merges with its criteria checked.",
+    );
+  });
+
+  it("has a Ticket closed otherwise than as completed leave the Spec's sub-issues for the Tickets that replace it", () => {
+    expect(
+      sentence({ kind: "not-completed", ticket: T5, reason: "NOT_PLANNED" }),
+    ).toBe(
+      `${TEMPLATE}#5 closed as NOT_PLANNED, not as completed.` +
+        " Remedy: when other Tickets carry its work, its rows go to them and it leaves the Spec's sub-issues" +
+        ' ("The coverage rule" in docs/agents/issue-tracker.md, on a Ticket whose work other Tickets carry); when none does, reopen it.',
+    );
+  });
+
+  it("has a criterion of a Ticket closed as completed read against the pull request that closed it", () => {
+    expect(
+      sentence({ kind: "unchecked", ticket: T11, criterion: "It reads." }),
+    ).toBe(
+      '#11 leaves a criterion unchecked: "It reads.".' +
+        " Remedy: read it against the pull request that closed #11, then check it, or reopen #11 when it does not hold.",
+    );
+    expect(
+      sentence({
+        kind: "no-outcome",
+        ticket: T11,
+        criterion: "Check whether it can.",
+      }),
+    ).toBe(
+      '#11 has a "check whether…" without its Outcome: line: "Check whether it can.".' +
+        " Remedy: read it against the pull request that closed #11, then write its Outcome: line, or reopen #11 when it does not hold.",
+    );
+  });
+
+  it("leaves a criterion of a Ticket closed otherwise than as completed to that Ticket's own remedy", () => {
+    const remedy = ` Remedy: that of ${TEMPLATE}#5, which closed not as completed: the gap goes with it.`;
+
+    expect(
+      describeGaps(SPEC, [
+        { kind: "unchecked", ticket: T5, criterion: "It reads." },
+        { kind: "no-outcome", ticket: T5, criterion: "Check whether it can." },
+        { kind: "not-completed", ticket: T5, reason: null },
+      ]).slice(0, 2),
+    ).toEqual([
+      `${TEMPLATE}#5 leaves a criterion unchecked: "It reads.".${remedy}`,
+      `${TEMPLATE}#5 has a "check whether…" without its Outcome: line: "Check whether it can.".${remedy}`,
     ]);
   });
 });

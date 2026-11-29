@@ -28,8 +28,8 @@ import { graphql, readNodes } from "./github-graphql.js";
 import type { GitHubApi } from "./repo-settings.js";
 import {
   coverageVerdict,
-  describeGap,
   gapCount,
+  gapList,
   readSpec,
   verdictCounts,
   type FetchedSpec,
@@ -72,9 +72,7 @@ export function verdictComment(
         "The board never closes it: whoever merged its last Ticket, an assignee of the Spec or the maintainer does (ADR 0023). " +
         CLOSING
       : `**Coverage check: red.** Every Ticket of this Spec is closed, but ${check} finds ${gapCount(verdict)} (${counts}):\n\n` +
-        verdict.gaps
-          .map((gap) => `- ${describeGap(spec.repository, gap)}\n`)
-          .join("") +
+        gapList(spec, verdict.gaps) +
         "\nThe Spec stays open. Whoever fills a gap runs the check again; the board edits this comment on its next run. " +
         CLOSING;
   return `${VERDICT_MARKER}\n\n${text}`;

@@ -72,8 +72,11 @@ describe("verdictComment", () => {
     ).toBe(
       `${VERDICT_MARKER}\n\n` +
         "**Coverage check: red.** Every Ticket of this Spec is closed, but `pnpm spec:check 10` finds 2 gaps (1 item, 1 row, 2 Tickets):\n\n" +
-        '- #11 leaves a criterion unchecked: "It reads the body.".\n' +
-        "- #12 closed as NOT_PLANNED, not as completed.\n\n" +
+        '- #11 leaves a criterion unchecked: "It reads the body.". ' +
+        "Remedy: read it against the pull request that closed #11, then check it, or reopen #11 when it does not hold.\n" +
+        "- #12 closed as NOT_PLANNED, not as completed. " +
+        "Remedy: when other Tickets carry its work, its rows go to them and it leaves the Spec's sub-issues " +
+        '("The coverage rule" in docs/agents/issue-tracker.md, on a Ticket whose work other Tickets carry); when none does, reopen it.\n\n' +
         "The Spec stays open. Whoever fills a gap runs the check again; the board edits this comment on its next run. " +
         'See `docs/agents/issue-tracker.md`, "Closing a Spec".',
     );
