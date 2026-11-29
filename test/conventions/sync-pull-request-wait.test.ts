@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { lines, section } from "./markdown.js";
 import { read } from "./repository.js";
 
-const SKILL = ".claude/skills/ship-spec/SKILL.md";
+// "An issue in flight", which holds the stop before the work (#1117).
+const FLIGHT = ".claude/skills/ship-spec/flight.md";
 const TEMPLATE_TICKETS = ".claude/skills/ship-spec/template-tickets.md";
 const IMPLEMENTER = ".claude/skills/ship-spec/implementer.md";
 const HEADING = "## A library version not yet published";
@@ -75,9 +76,9 @@ describe("the implementer's step 1", () => {
   });
 });
 
-describe("SKILL.md, step 5's stop before the work", () => {
+describe("flight.md, step 3's stop before the work", () => {
   it("names the version an open sync pull request brings", () => {
-    const step = lines(read(SKILL)).find((line) =>
+    const step = lines(read(FLIGHT)).find((line) =>
       line.includes("**A stop before the work:**"),
     );
     expect(step).toBeDefined();

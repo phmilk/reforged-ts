@@ -1,6 +1,6 @@
 # Template Tickets
 
-A Ticket of the Spec in `phmilk/reforged-ts-template`, whose `repository` is `phmilk/reforged-ts-template` in `pnpm spec:frontier <spec> --json`, is worked the way [`SKILL.md`](SKILL.md) works a library Ticket, with the differences below. Every `gh issue` and `gh pr` call on it carries `-R phmilk/reforged-ts-template`, and every `git` call on its checkout or worktree carries `-C <path>`. Its default branch is `main`.
+A Ticket of the Spec in `phmilk/reforged-ts-template`, whose `repository` is `phmilk/reforged-ts-template` in `pnpm spec:frontier <spec> --json`, is worked the way [An issue in flight](flight.md) works a library Ticket, with the differences below. A Template issue outside a Spec takes them too, its stops included, but for its Claim ([Its Claim](#its-claim)): what this file says of a Template Ticket holds for it. Every `gh issue` and `gh pr` call on it carries `-R phmilk/reforged-ts-template`, and every `git` call on its checkout or worktree carries `-C <path>`. Its default branch is `main`.
 
 ## The checkout beside the library's
 
@@ -27,17 +27,17 @@ git -C "$template-worktrees/<ticket>" merge-base --is-ancestor origin/main HEAD
 
 `--no-track`, as for a library worktree, keeps the branch from tracking `origin/main`.
 
-It is removed as a library worktree is ([Removing a worktree](SKILL.md#removing-a-worktree)), through the Template's checkout: every `git` command there takes `-C "$template"`.
+It is removed as a library worktree is ([Removing a worktree](flight.md#removing-a-worktree)), through the Template's checkout: every `git` command there takes `-C "$template"`.
 
 ## Its Claim
 
-`gh issue edit` takes the issues of one repository only, so the Ticket and its Spec are claimed by their URLs, in two commands on one line, as the [Claim section](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/issue-tracker.md#claim) says ("A Spec's assignees"):
+The Spec is claimed only for a Ticket. `gh issue edit` takes the issues of one repository only, so the Ticket and its Spec are claimed by their URLs, in two commands on one line, as the [Claim section](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/issue-tracker.md#claim) says ("A Spec's assignees"):
 
 ```sh
 gh issue edit https://github.com/phmilk/reforged-ts-template/issues/<ticket> --add-assignee @me && gh issue edit https://github.com/phmilk/reforged-ts/issues/<spec> --add-assignee @me
 ```
 
-A withdrawal takes the same two commands with `--remove-assignee @me`.
+A withdrawal takes the same two commands with `--remove-assignee @me`. A Template issue outside a Spec is claimed alone, `gh issue edit <n> -R phmilk/reforged-ts-template --add-assignee @me`, and withdrawn with `--remove-assignee @me`.
 
 ## A library version not yet published
 
@@ -98,14 +98,14 @@ The library releases before the Template consumes a new version: the release pub
 
 When npm holds every version and no open sync pull request brings one, work the Ticket. A version the Template's `origin/main` does not install yet (a package it takes up for the first time, or a sync that never opened or was closed unmerged) is installed by the implementer as part of the Ticket's work, at the range the sync writes (`pnpm add <package>@^<version>`), and its pull request says so.
 
-Otherwise the Ticket stops before its work, like a Probe Ticket on a machine without the game ([Stopping](SKILL.md#stopping)), with no worktree and no branch:
+Otherwise the Ticket stops before its work, like a Probe Ticket on a machine without the game ([Stopping](flight.md#stopping)), with no worktree and no branch:
 
 - **Unpublished:** when any version is unpublished, its "Stopping" comment names each unpublished `<package>@<version>`, the library pull request it carries in full form (`phmilk/reforged-ts#<pr>`, since a bare `#<pr>` on a Template issue links into the Template), and that it resumes once the maintainer's release publishes it.
 - **Brought by an open sync pull request:** when a version is published but brought by an open sync pull request, the Ticket waits for that pull request rather than install the version itself: both would change `package.json` and `pnpm-lock.yaml`, and whichever merges second conflicts (in the run of Spec phmilk/reforged-ts#970, phmilk/reforged-ts-template#167 merged first and left the sync pull request #165 `DIRTY`). Its "Stopping" comment names each sync pull request (`#<pr>`, in the Template, or the link of a sync run still going), the `<package>@<version>` it brings, and that the Ticket resumes once the maintainer merges it (for a run, the pull request it opens).
 
 The versions and the sync pull requests are recomputed at each run, never read back from that comment, since more changesets may land and more releases sync meanwhile.
 
-**Resuming it.** Held by the login with no pull request, a Ticket stopped for a library version needs no human answer: step 4 of [`SKILL.md`](SKILL.md) runs the check above again, and starts the Ticket as step 5 does once npm holds every version and no open sync pull request brings one: the sync pull request it waited for has merged into `main`, or was closed unmerged and the implementer installs the version; otherwise its stop stands, in the ledger with the versions still unpublished and the sync pull requests still open.
+**Resuming it.** Held by the login with no pull request, a Ticket stopped for a library version needs no human answer: when the run resumes it (step 4 of [`SKILL.md`](SKILL.md) for a Ticket), it runs the check above again, and starts the Ticket as step 5 does once npm holds every version and no open sync pull request brings one: the sync pull request it waited for has merged into `main`, or was closed unmerged and the implementer installs the version; otherwise its stop stands, in the ledger with the versions still unpublished and the sync pull requests still open.
 
 An implementer that finds, in its work, that it needs a library change no blocker names stops and reports the change, and the Ticket stops with it as its question: which library Ticket delivers it is a human's call.
 
@@ -113,4 +113,4 @@ An implementer that finds, in its work, that it needs a library change no blocke
 
 Its implementer gets the prompt of [`implementer.md`](implementer.md) with the Template's values in its placeholders: its repository, `main`, its worktree's path, and the absolute paths of the library's skill and check lock, since the Template's copy of the shared skills may lag behind the library's. It runs `/ship-branch` from its worktree, so its pull request opens in the Template, against `main`, and merges by auto-merge (squash), as the Template's repository settings allow (phmilk/reforged-ts-template#137). The Template has no `.changeset/` folder, so it carries no changeset.
 
-Its required checks are the Template's own, and a red one is settled as [A red CI](SKILL.md#a-red-ci) says.
+Its required checks are the Template's own, and a red one is settled as [A red CI](flight.md#a-red-ci) says.

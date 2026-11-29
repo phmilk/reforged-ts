@@ -1,16 +1,18 @@
 // The convention test of the recipe for removing a worktree (#941). The
 // development loop doc owns it, under "Subagents" ("Removing a worktree"), and
-// `ship-spec`, a skill both repositories share (ADR 0024), points to it by its
-// URL and keeps only its own steps. It fails when:
+// "An issue in flight" (`flight.md` of `ship-spec`'s folder, a skill both
+// repositories share, ADR 0024; #1117) points to it by its URL and keeps only
+// its own steps. It fails when:
 //
 // - the development loop doc has no "Removing a worktree" under "Subagents",
 //   or that section loses a step of the recipe (`git worktree remove`,
 //   `git worktree list`, `rm -rf`);
-// - "Removing a worktree" of `ship-spec` no longer links that recipe, or
+// - "Removing a worktree" of `flight.md` no longer links that recipe, or
 //   states it again (two copies disagreed once);
-// - that section of `ship-spec` loses one of its own steps: the ledger entry
+// - that section of `flight.md` loses one of its own steps: the ledger entry
 //   of a worktree left in place, `git branch -D` after a merge, the check
 //   lock;
+// - `ship-spec`'s SKILL.md no longer keeps the ledger that entry goes in;
 // - a link of the skill's folder to its "Removing a worktree" has no section
 //   to land on.
 import { describe, expect, it } from "vitest";
@@ -45,7 +47,7 @@ function recipeOf(doc: string): string | undefined {
 }
 
 // What is wrong with the two texts, the development loop doc's and the
-// SKILL.md of `ship-spec`.
+// `flight.md`, "An issue in flight".
 function removalProblems(doc: string, skill: string): string[] {
   const recipe = recipeOf(doc);
   const own = section(skill, `## ${heading}`)?.join("\n");
@@ -64,36 +66,43 @@ function removalProblems(doc: string, skill: string): string[] {
   }
 
   if (own === undefined) {
-    problems.push(`ship-spec: no "## ${heading}"`);
+    problems.push(`flight.md: no "## ${heading}"`);
     return problems;
   }
   if (!own.includes(`](${recipeUrl})`)) {
-    problems.push(`ship-spec, "${heading}": no link to ${recipeUrl}`);
+    problems.push(`flight.md, "${heading}": no link to ${recipeUrl}`);
   }
   for (const command of recipeCommands) {
     if (own.includes(command)) {
       problems.push(
-        `ship-spec, "${heading}": states \`${command}\` again, which the development loop doc's recipe owns`,
+        `flight.md, "${heading}": states \`${command}\` again, which the development loop doc's recipe owns`,
       );
     }
   }
   for (const { what, text } of skillOwn) {
     if (!own.includes(text)) {
-      problems.push(`ship-spec, "${heading}": lost ${what} (${text})`);
+      problems.push(`flight.md, "${heading}": lost ${what} (${text})`);
     }
   }
   return problems;
 }
 
 const doc = read(loopDoc);
+const flight = read(`${skillsFolder}/ship-spec/flight.md`);
 const skill = read(`${skillsFolder}/ship-spec/SKILL.md`);
 
 describe("the recipe for removing a worktree", () => {
-  it("is written once, in the development loop doc, and linked from ship-spec, which keeps its own steps", () => {
-    expect(removalProblems(doc, skill)).toEqual([]);
+  it("is written once, in the development loop doc, and linked from flight.md, which keeps its own steps", () => {
+    expect(removalProblems(doc, flight)).toEqual([]);
   });
 
-  it("has every link to ship-spec's section, from the skill's own files, land on it", () => {
+  it("leaves a worktree left in place to the ledger ship-spec's SKILL.md keeps", () => {
+    expect(section(skill, "## Pointers only")?.join("\n")).toContain(
+      "The **ledger**",
+    );
+  });
+
+  it("has every link to flight.md's section, from the skill's own files, land on it", () => {
     const links = skillFiles("ship-spec")
       .filter((path) => path.endsWith(".md"))
       .flatMap((path) =>
@@ -104,22 +113,24 @@ describe("the recipe for removing a worktree", () => {
           ),
         ].map((match) => ({ from: path, to: match[1] ?? "" })),
       );
-    // SKILL.md links the section from three steps at least, a merge, the
-    // run's end and a stop, and template-tickets.md for the Template's
-    // worktree.
+    // flight.md links the section from a merge and a stop at least,
+    // SKILL.md from the run's end, and template-tickets.md for the
+    // Template's worktree.
     const sources = links.map((link) => link.from);
     expect(
-      sources.filter((source) => source === "SKILL.md").length,
-    ).toBeGreaterThanOrEqual(3);
+      sources.filter((source) => source === "flight.md").length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(sources).toContain("SKILL.md");
     expect(sources).toContain("template-tickets.md");
-    // Every link lands on SKILL.md, by an anchor of its own or by its name
+    // Every link lands on flight.md, by an anchor of its own or by its name
     // from a file beside it.
     expect(
       links.filter(
-        ({ from: file, to }) => to !== (file === "SKILL.md" ? "" : "SKILL.md"),
+        ({ from: file, to }) =>
+          to !== (file === "flight.md" ? "" : "flight.md"),
       ),
     ).toEqual([]);
-    expect(section(skill, `## ${heading}`)).toBeDefined();
+    expect(section(flight, `## ${heading}`)).toBeDefined();
   });
 
   describe("the check of the two texts", () => {
@@ -145,7 +156,7 @@ describe("the recipe for removing a worktree", () => {
     it("fails a skill that no longer links the recipe", () => {
       expect(
         removalProblems(goodDoc, goodSkill.replace(recipeUrl, "#stopping")),
-      ).toEqual([`ship-spec, "${heading}": no link to ${recipeUrl}`]);
+      ).toEqual([`flight.md, "${heading}": no link to ${recipeUrl}`]);
     });
 
     it("fails a skill that states the recipe again", () => {
@@ -155,7 +166,7 @@ describe("the recipe for removing a worktree", () => {
           `${goodSkill}\nWhen it fails, read \`git worktree list\`.`,
         ),
       ).toEqual([
-        `ship-spec, "${heading}": states \`git worktree list\` again, which the development loop doc's recipe owns`,
+        `flight.md, "${heading}": states \`git worktree list\` again, which the development loop doc's recipe owns`,
       ]);
     });
 
@@ -163,7 +174,7 @@ describe("the recipe for removing a worktree", () => {
       expect(
         removalProblems(goodDoc, goodSkill.replace("git branch -D", "delete")),
       ).toEqual([
-        `ship-spec, "${heading}": lost the branch's deletion after a merge (git branch -D)`,
+        `flight.md, "${heading}": lost the branch's deletion after a merge (git branch -D)`,
       ]);
     });
 

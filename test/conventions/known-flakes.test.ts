@@ -4,15 +4,19 @@
 // entry names a job ci.yml does not run as a check, a test file that is not
 // there, or a test title that file does not hold: such an entry would never
 // match, and a renamed test would lose its rerun without anyone noticing.
+// "A red CI", which reads the catalogue, lives in "An issue in flight"
+// (`flight.md`, #1117): it fails too when that section no longer links the
+// catalogue, or the catalogue no longer points back at it.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { proseLines } from "./markdown.js";
+import { proseLines, section } from "./markdown.js";
 import { read, root } from "./repository.js";
 
 const catalogue = ".claude/skills/ship-spec/known-flakes.md";
+const flight = ".claude/skills/ship-spec/flight.md";
 
 // One entry: the check it fails on, the test file, and the test's titles
 // from its outermost `describe` to its `it`.
@@ -92,6 +96,14 @@ describe("flakes", () => {
 
 describe("the known-flake catalogue", () => {
   const entries = flakes(read(catalogue));
+
+  it('is read by "A red CI" of flight.md, which it points back at', () => {
+    expect(
+      (section(read(flight), "## A red CI") ?? []).join("\n"),
+      `${flight}, "A red CI"`,
+    ).toContain("](known-flakes.md)");
+    expect(read(catalogue)).toContain("](flight.md#a-red-ci)");
+  });
 
   it("lists the four timeouts #658 measured on ci (windows), and the one #1043's red run showed", () => {
     expect(
