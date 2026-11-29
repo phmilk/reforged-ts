@@ -183,8 +183,8 @@ A decision that is the Collaborator's, an Open decision met mid-work among them,
 - **The language.** The question and its options are in the conversation's language. What is written back is in English, the answer translated.
 - **"Other".** Free text that settles the decision is the answer. Free text that opens new ground continues the same Subagent by its id with that text, and its next questions are a new round.
 - **The push.** Right before each question, a `PushNotification` with the issue's title and "waiting for your answer", so a question never waits unseen. The Collaborator's prerequisite is the "Push when actions required" setting, on.
-- **The answer, written back.** Each answer is written back under "Decided by the Collaborator", in the pull request's body when there is one (`/ship-branch` adds the section): the question, its answer and the date. An answered Open decision holds no merge ([`GLOSSARY.md`](../../GLOSSARY.md), Open decision).
-- **A Judgement call stays the Agent's.** The Agent makes it and lists it in the pull request's body: a Judgement call is never asked.
+- **The answer, written back.** Each answer is written back under "Decided by the Collaborator", in the pull request's body (`/ship-branch` adds the section): the question, its answer and the date. Answered, the Open decision is decided and holds nothing ([`GLOSSARY.md`](../../GLOSSARY.md), Open decision).
+- **Judgement calls.** A Judgement call is never asked: the Agent makes it and lists it in the pull request's body.
 
 ## Subagents
 
