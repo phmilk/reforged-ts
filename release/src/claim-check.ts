@@ -46,6 +46,7 @@
  */
 import { appendFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { closingReferences, NEXT_BRANCH } from "./closing-keywords.ts";
@@ -1636,19 +1637,19 @@ async function readOpenClosingPullRequests(
   return [...found.values()];
 }
 
-/** The id of the workflow run `runId` is of: the caller's, `claim.yml`. */
-async function readWorkflowId(
+/** The id of the workflow run `runId` is of, and whether it ended. */
+async function readRun(
   api: Api,
   repository: string,
   runId: string,
-): Promise<number> {
+): Promise<{ workflow: number; ended: boolean }> {
   const path = `/repos/${repository}/actions/runs/${runId}`;
   const { body } = await rest(api, "GET", path, undefined, [200]);
-  const id = at(body, "workflow_id");
-  if (typeof id !== "number") {
+  const workflow = at(body, "workflow_id");
+  if (typeof workflow !== "number") {
     throw new ClaimCheckError(`GET ${path} answered no workflow_id.`);
   }
-  return id;
+  return { workflow, ended: at(body, "status") === "completed" };
 }
 
 /**
@@ -1690,14 +1691,9 @@ async function waitForRun(
   run: number,
   sleep: (milliseconds: number) => Promise<unknown>,
 ): Promise<number> {
-  const path = `/repos/${repository}/actions/runs/${String(run)}`;
   for (;;) {
-    const { body } = await rest(api, "GET", path, undefined, [200]);
-    const workflow = at(body, "workflow_id");
-    if (typeof workflow !== "number") {
-      throw new ClaimCheckError(`GET ${path} answered no workflow_id.`);
-    }
-    if (at(body, "status") === "completed") return workflow;
+    const { workflow, ended } = await readRun(api, repository, String(run));
+    if (ended) return workflow;
     await sleep(RUN_POLL_INTERVAL);
   }
 }
@@ -1888,7 +1884,8 @@ interface Settings {
   owner: string;
   /** The API root, `GITHUB_API_URL`; GraphQL is `/graphql` under it. */
   base: string;
-  eventPath: string;
+  /** The event's file, `GITHUB_EVENT_PATH`; read by every mode but `rerun`. */
+  eventPath: string | undefined;
   /** The run's id, `GITHUB_RUN_ID`, all digits; read by the edit branch only. */
   runId: string | undefined;
 }
@@ -1916,9 +1913,6 @@ function settingsOf(
     );
   }
   const eventPath = variable(env, "GITHUB_EVENT_PATH");
-  if (eventPath === undefined) {
-    throw new ClaimCheckError("GITHUB_EVENT_PATH is not set.");
-  }
   const runId = variable(env, "GITHUB_RUN_ID");
   if (runId !== undefined && !/^\d+$/.test(runId)) {
     throw new ClaimCheckError("GITHUB_RUN_ID is not a run's id.");
@@ -2062,7 +2056,7 @@ async function checkEdit(
         "GITHUB_RUN_ID is not set: the edit branch reads the run's workflow.",
       );
     }
-    workflow ??= await readWorkflowId(api, repository, settings.runId);
+    workflow ??= (await readRun(api, repository, settings.runId)).workflow;
     pullRequests.push({
       number: pullRequest.number,
       bot: false,
@@ -2109,9 +2103,17 @@ async function checkIssue(
 const RUNS_VARIABLE = "RUNS";
 
 /**
- * The runs of `RUNS`, as the edit branch wrote them to its output `rerun`:
- * `<pull request>:<run>`, comma-separated.
+ * The runs `reruns` as the edit branch writes them to its output `rerun`,
+ * which the job rerun passes on as `RUNS`: `<pull request>:<run>`,
+ * comma-separated; `namedRunsOf` reads them back.
  */
+function formatNamedRuns(reruns: readonly NamedRun[]): string {
+  return reruns
+    .map(({ pullRequest, run }) => `${String(pullRequest)}:${String(run)}`)
+    .join(",");
+}
+
+/** The runs of `RUNS`, as `formatNamedRuns` wrote them. */
 function namedRunsOf(
   env: Readonly<Record<string, string | undefined>>,
 ): NamedRun[] {
@@ -2143,12 +2145,7 @@ async function rerunMode(
   output: Output,
 ): Promise<number> {
   const named = namedRunsOf(context.env);
-  const sleep =
-    context.sleep ??
-    ((milliseconds: number) =>
-      new Promise((resolve) => {
-        setTimeout(resolve, milliseconds);
-      }));
+  const sleep = context.sleep ?? setTimeout;
   const { repository } = settings;
   const summary: string[] = [];
   for (const { pullRequest, run } of named) {
@@ -2214,14 +2211,15 @@ export async function main(
   }
   try {
     const settings = settingsOf(context.env);
-    if (mode === "rerun") {
-      const api = gitHubApi(settings.base, settings.token, context.fetcher);
+    const api = gitHubApi(settings.base, settings.token, context.fetcher);
+    if (mode === "rerun")
       return await rerunMode(api, settings, context, output);
+    if (settings.eventPath === undefined) {
+      throw new ClaimCheckError("GITHUB_EVENT_PATH is not set.");
     }
     const event: unknown = JSON.parse(
       await readFile(settings.eventPath, "utf8"),
     );
-    const api = gitHubApi(settings.base, settings.token, context.fetcher);
     let plan: Plan;
     let reruns: NamedRun[] = [];
     if (mode === "pull-request") {
@@ -2246,15 +2244,7 @@ export async function main(
     }
     // The workflow's job rerun starts these again, with actions: write.
     if (reruns.length > 0) {
-      await setOutput(
-        context.env,
-        RERUN_OUTPUT,
-        reruns
-          .map(
-            ({ pullRequest, run }) => `${String(pullRequest)}:${String(run)}`,
-          )
-          .join(","),
-      );
+      await setOutput(context.env, RERUN_OUTPUT, formatNamedRuns(reruns));
     }
     await appendSummary(
       context.env,

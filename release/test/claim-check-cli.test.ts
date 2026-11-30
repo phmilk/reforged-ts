@@ -1438,7 +1438,6 @@ describe("claim-check rerun (#1124)", () => {
         env: {
           GITHUB_TOKEN: "t0k",
           GITHUB_REPOSITORY: REPOSITORY,
-          GITHUB_EVENT_PATH: "unread.json",
           GITHUB_API_URL: base,
           RUNS: "34:900",
         },

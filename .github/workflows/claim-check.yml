@@ -171,7 +171,9 @@ jobs:
   # the run again only while it is that newest run; a newer one started
   # after the check job named this one, so after the edit, and goes to its
   # end. The pick is release/src/claim-check.ts (planRerun), run from the
-  # checkout of master as the check job's is.
+  # checkout of master as the check job's is. One window stays, which no
+  # call of the API closes: a run of the pull request that starts between
+  # the read of the newest run and the re-run, a request later.
   #
   # One per Ticket at a time, so that two close edits do not start the
   # same run twice; a run GitHub will not re-run, for any reason (past 30
