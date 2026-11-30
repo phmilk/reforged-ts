@@ -7,6 +7,7 @@ import {
   planEdit,
   planIssue,
   planPullRequest,
+  planRerun,
   SPEC_LABEL,
   SPEC_MARKER,
   TICKET_LABEL,
@@ -1244,8 +1245,24 @@ describe("planEdit", () => {
         "- #12, a Ticket: its body edited; the check of #36 runs again.",
       ],
       exitCode: 0,
-      reruns: [900, 901],
+      // Each run with its pull request, whose head the job rerun reads
+      // again when it re-runs (#1124).
+      reruns: [
+        { pullRequest: 34, run: 900 },
+        { pullRequest: 36, run: 901 },
+      ],
     });
+  });
+
+  it("names a run once, under the first pull request whose head it is", () => {
+    expect(
+      planEdit(
+        edited([
+          { number: 34, bot: false, run: 900 },
+          { number: 36, bot: false, run: 900 },
+        ]),
+      ).reruns,
+    ).toEqual([{ pullRequest: 34, run: 900 }]);
   });
 
   it("passes over a bot's pull request, and names one with no run of the check", () => {
@@ -1277,6 +1294,46 @@ describe("planEdit", () => {
         "- #12, a Ticket: its body edited; no open pull request closes it.",
       ],
       reruns: [],
+    });
+  });
+});
+
+describe("planRerun", () => {
+  it("never runs again a run a newer one replaced, which started after the edit and read the edited body (#1124)", () => {
+    // #1121: run A named by the edit, then run B of the same head, started
+    // by an edit of the pull request, cancelled A; re-running A would cancel
+    // B in the pull request's concurrency group.
+    expect(
+      planRerun({ pullRequest: 34, run: 900, open: true, newest: 950 }),
+    ).toEqual({
+      rerun: false,
+      summary:
+        "- #34: run 900 was replaced by run 950, which started after the edit and read the edited body; not run again.",
+    });
+  });
+
+  it("runs again the run that is still the newest of the pull request's head", () => {
+    expect(
+      planRerun({ pullRequest: 34, run: 900, open: true, newest: 900 }),
+    ).toEqual({
+      rerun: true,
+      summary: "- #34: run 900, the newest on its head, runs again.",
+    });
+  });
+
+  it("runs nothing again on a head with no run yet, nor on a pull request closed since", () => {
+    expect(
+      planRerun({ pullRequest: 34, run: 900, open: true, newest: null }),
+    ).toEqual({
+      rerun: false,
+      summary:
+        "- #34: its head has no run of the check yet, which will read the edited body; run 900 is not run again.",
+    });
+    expect(
+      planRerun({ pullRequest: 34, run: 900, open: false, newest: null }),
+    ).toEqual({
+      rerun: false,
+      summary: "- #34: closed since the edit; run 900 is not run again.",
     });
   });
 });
@@ -1419,7 +1476,13 @@ describe("claim-check.yml", () => {
     expect(rerun?.if).toBe(
       "${{ !cancelled() && needs.check.outputs.rerun != '' }}",
     );
-    expect(rerun?.permissions).toEqual({ actions: "write" });
+    // contents: read for the checkout, pull-requests: read for each pull
+    // request's head, read again when it re-runs (#1124).
+    expect(rerun?.permissions).toEqual({
+      contents: "read",
+      "pull-requests": "read",
+      actions: "write",
+    });
     expect(rerun?.["timeout-minutes"]).toBe(5);
     // Two close edits never start the same run twice.
     expect(rerun?.concurrency).toEqual({
@@ -1432,11 +1495,15 @@ describe("claim-check.yml", () => {
         "claim-${{ github.event_name == 'issues' && github.event.action == 'edited' && 'issue-edit' || github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}",
       "cancel-in-progress": "${{ github.event_name == 'pull_request_target' }}",
     });
-    expect(rerun?.steps).toHaveLength(1);
-    expect(rerun?.steps?.[0]).toMatchObject({
+    // The check job's checkout of master and its Node, then the script's
+    // rerun mode, which picks the runs when it re-runs them (#1124): never
+    // a run a newer one replaced.
+    expect(rerun?.steps).toHaveLength(3);
+    expect(rerun?.steps?.slice(0, 2)).toEqual(jobs.check?.steps?.slice(0, 2));
+    expect(rerun?.steps?.[2]).toEqual({
+      name: "claim-check rerun",
       env: {
-        GH_TOKEN: "${{ github.token }}",
-        GH_REPO: "${{ github.repository }}",
+        GITHUB_TOKEN: "${{ github.token }}",
         RUNS: "${{ needs.check.outputs.rerun }}",
       },
       run: RERUN,
@@ -1444,12 +1511,8 @@ describe("claim-check.yml", () => {
   });
 });
 
-/** The step of the job `rerun`: each run waited for, then run again. */
-const RERUN = `for run in \${RUNS//,/ }; do
-  gh run watch "$run" --interval 5 > /dev/null || true
-  gh run rerun "$run" || echo "::warning title=Claim check not run again::GitHub did not re-run the run $run: push to its pull request, or edit it, to run the check."
-done
-`;
+/** The step of the job `rerun`. */
+const RERUN = "node release/src/claim-check.ts rerun";
 
 describe("claim.yml", () => {
   it("calls the reusable workflow as the job `claim`, on pull requests, assignments and edits, granting what it needs", async () => {
