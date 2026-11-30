@@ -173,6 +173,12 @@ describe("implementPending", () => {
     ],
     ["lines that are not JSON", ["{ not json", "", "null"]],
     ["other skills", [typedLine("/implementation"), typedLine("/ship-spec")]],
+    // Each issue's implementer ends with /ship-branch in its own worktree;
+    // the main conversation of a run stays on the default branch (#1108).
+    [
+      "a typed /ship-issues and a Skill call of ship-spec, which are no implements",
+      [typedLine("/ship-issues"), skillCallLine("ship-spec", "1113")],
+    ],
   ])("is false for %s", (_, lines) => {
     expect(implementPending(lines)).toBe(false);
   });
@@ -484,6 +490,19 @@ describe("run", () => {
     expect(run(stop(), read)).toEqual(PASS);
     expect(calls).toEqual(["transcript"]);
   });
+
+  it.each([
+    ["/ship-issues", [typedLine("/ship-issues")]],
+    ["/ship-issues with its issues", [typedLine("/ship-issues", "1061 1086")]],
+    ["/ship-spec", [typedLine("/ship-spec", "1113")]],
+  ])(
+    "leaves nothing pending after a typed %s, reading neither git nor gh",
+    (_, transcript) => {
+      const { calls, read } = readers({ transcript });
+      expect(run(stop(), read)).toEqual(PASS);
+      expect(calls).toEqual(["transcript"]);
+    },
+  );
 
   it("reads no gh when no commit is ahead", () => {
     const { calls, read } = readers({ transcript: IMPLEMENTED, ahead: 0 });

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   issueRefOf,
+  libraryOnlyVerdict,
   passOutput,
   replacedVerdict,
   requestOf,
@@ -56,6 +57,19 @@ describe("requestOf", () => {
     expect(requestOf(typed("/ship-spec"))).toEqual({
       event: "UserPromptSubmit",
       skill: "ship-spec",
+      args: "",
+    });
+  });
+
+  it("reads /ship-issues, typed or a Skill tool call, and its arguments", () => {
+    expect(requestOf(typed("/ship-issues 1061 1086"))).toEqual({
+      event: "UserPromptSubmit",
+      skill: "ship-issues",
+      args: "1061 1086",
+    });
+    expect(requestOf(skillCall("ship-issues"))).toEqual({
+      event: "PreToolUse",
+      skill: "ship-issues",
       args: "",
     });
   });
@@ -234,13 +248,85 @@ describe("passOutput", () => {
     }
   });
 
-  it("adds nothing to /ship-spec", () => {
+  it("adds nothing to /ship-spec or /ship-issues", () => {
     expect(
       passOutput(
         { event: "PreToolUse", skill: "ship-spec", args: "802" },
         null,
       ),
     ).toBeNull();
+    expect(
+      passOutput(
+        { event: "UserPromptSubmit", skill: "ship-issues", args: "1061" },
+        { current: "master", default: "master" },
+      ),
+    ).toBeNull();
+  });
+});
+
+// /ship-spec and /ship-issues run from a clone of the library only, where
+// their commands live (#1101): elsewhere they stop at once, reading nothing.
+const libraryOnly = (skill: string, what: string) =>
+  `/${skill} runs only from a clone of the library, phmilk/reforged-ts: this clone has no release/src/, where ${what} (#1101, .claude/hooks/skill-target.mjs). Run /${skill} from the library's clone; it works a Template issue in the Template's checkout beside that clone.`;
+const SHIP_SPEC_LIBRARY_ONLY = libraryOnly(
+  "ship-spec",
+  "pnpm spec:frontier and pnpm spec:check live",
+);
+const SHIP_ISSUES_LIBRARY_ONLY = libraryOnly(
+  "ship-issues",
+  "pnpm issues:takeable lives",
+);
+
+describe("libraryOnlyVerdict", () => {
+  it("stops /ship-spec and /ship-issues on both events in a clone without the library's release package, naming the library's clone", () => {
+    expect(
+      libraryOnlyVerdict(
+        { event: "UserPromptSubmit", skill: "ship-issues", args: "" },
+        false,
+      ),
+    ).toEqual({
+      verdict: "block",
+      reason: SHIP_ISSUES_LIBRARY_ONLY,
+      output: { decision: "block", reason: SHIP_ISSUES_LIBRARY_ONLY },
+    });
+    expect(
+      libraryOnlyVerdict(
+        { event: "PreToolUse", skill: "ship-spec", args: "1113" },
+        false,
+      ),
+    ).toEqual({
+      verdict: "block",
+      reason: SHIP_SPEC_LIBRARY_ONLY,
+      output: {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: SHIP_SPEC_LIBRARY_ONLY,
+        },
+      },
+    });
+  });
+
+  it("passes them in a clone of the library, and every other skill anywhere", () => {
+    for (const skill of ["ship-spec", "ship-issues"] as const) {
+      expect(
+        libraryOnlyVerdict(
+          { event: "UserPromptSubmit", skill, args: "" },
+          true,
+        ),
+      ).toEqual({ verdict: "pass" });
+    }
+    for (const skill of [
+      "implement",
+      "implement-spec",
+      "split-spec",
+      "grill-with-docs",
+      "write-spec",
+    ] as const) {
+      expect(
+        libraryOnlyVerdict({ event: "PreToolUse", skill, args: "742" }, false),
+      ).toEqual({ verdict: "pass" });
+    }
   });
 });
 
@@ -287,6 +373,10 @@ const BLOCKERS = [
 
 const SPEC_737 = { repository: LIBRARY, number: 737 };
 
+/** What a blocked issue outside a Spec is told to run instead, the same in both repositories. */
+const OUTSIDE_A_SPEC =
+  "Run pnpm issues:takeable in a clone of the library for the issues takeable now, and /ship-issues to ship them one after another, or deliver the blockers first.";
+
 describe("verdict", () => {
   it("stops /implement on a Ticket with open blockers, naming them and the Tickets its Spec offers now", () => {
     const result = verdict(
@@ -328,6 +418,30 @@ describe("verdict", () => {
     expect(none.verdict === "block" && none.reason).toContain(
       "No Ticket of its Spec #737 is takeable now: deliver the blockers first.",
     );
+  });
+
+  it("stops /implement on an issue outside a Spec with open blockers, naming them, then pnpm issues:takeable and /ship-issues", () => {
+    const result = verdict(
+      { event: "UserPromptSubmit", skill: "implement", args: "742" },
+      facts({ openBlockers: BLOCKERS }),
+      null,
+      LIBRARY,
+    );
+
+    expect(result.verdict === "block" && result.reason).toBe(
+      `#742 is blocked by #9 and phmilk/reforged-ts-template#5, still open: a Ticket is implemented once its blockers are closed (ADR 0025, .claude/hooks/skill-target.mjs). ${OUTSIDE_A_SPEC}`,
+    );
+  });
+
+  it("passes /ship-issues, which names no issue to check, whatever the issue", () => {
+    expect(
+      verdict(
+        { event: "UserPromptSubmit", skill: "ship-issues", args: "742" },
+        facts({ isSpec: true, open: false, closedBy: "alice" }),
+        null,
+        LIBRARY,
+      ),
+    ).toEqual({ verdict: "pass" });
   });
 
   it.each(["implement", "implement-spec", "ship-spec"] as const)(
@@ -543,11 +657,18 @@ interface Answers {
 }
 
 /**
- * Runs the script on `input` with a fake `gh` answering `answers`; returns
- * its exit code, its parsed output (`null` when it printed nothing) and
- * the `gh` calls it made.
+ * A project with no release package, as the Template's checkout is: an
+ * empty folder for `CLAUDE_PROJECT_DIR`.
  */
-function runHook(input: unknown, answers: Answers) {
+const templateClone = () => mkdtempSync(join(tmpdir(), "skill-target-tpl-"));
+
+/**
+ * Runs the script on `input` with a fake `gh` answering `answers`, in the
+ * project `projectDir` (this clone of the library unless told otherwise);
+ * returns its exit code, its parsed output (`null` when it printed nothing)
+ * and the `gh` calls it made.
+ */
+function runHook(input: unknown, answers: Answers, projectDir = root) {
   const dir = mkdtempSync(join(tmpdir(), "skill-target-"));
   writeFileSync(join(dir, "fake-gh.mjs"), FAKE_GH);
   writeFileSync(
@@ -579,7 +700,7 @@ function runHook(input: unknown, answers: Answers) {
     env: {
       ...env,
       PATH: `${dir}${delimiter}${path}`,
-      CLAUDE_PROJECT_DIR: root,
+      CLAUDE_PROJECT_DIR: projectDir,
       FAKE_GH_ANSWERS: join(dir, "answers.json"),
       FAKE_GH_LOG: join(dir, "calls.log"),
     },
@@ -947,6 +1068,107 @@ describe("the skill-target script", () => {
     expect(runHook(skillCall("ship-spec"), answers)).toEqual({
       code: 0,
       output: null,
+      calls: [],
+    });
+  });
+
+  it("stops a typed /implement on a blocked issue outside a Spec, naming pnpm issues:takeable and /ship-issues, the same in the Template, importing nothing of the command", () => {
+    const answers = (repo: string) => ({
+      repo,
+      issue: issueData({
+        blockedBy: {
+          nodes: [
+            {
+              number: 1059,
+              state: "OPEN",
+              repository: { nameWithOwner: LIBRARY },
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(runHook(typed("/implement 1061"), answers(LIBRARY))).toEqual({
+      code: 0,
+      output: {
+        decision: "block",
+        reason: `#1061 is blocked by #1059, still open: a Ticket is implemented once its blockers are closed (ADR 0025, .claude/hooks/skill-target.mjs). ${OUTSIDE_A_SPEC}`,
+      },
+      calls: [
+        "repo view --json nameWithOwner --jq .nameWithOwner",
+        "api graphql --input -",
+      ],
+    });
+    expect(
+      runHook(
+        skillCall("implement", `${TEMPLATE}#131`),
+        answers(TEMPLATE),
+        templateClone(),
+      ),
+    ).toEqual({
+      code: 0,
+      output: {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: `${TEMPLATE}#131 is blocked by phmilk/reforged-ts#1059, still open: a Ticket is implemented once its blockers are closed (ADR 0025, .claude/hooks/skill-target.mjs). ${OUTSIDE_A_SPEC}`,
+        },
+      },
+      calls: ["api graphql --input -"],
+    });
+    expect(read(script)).not.toContain("issues-takeable");
+  });
+
+  it("lets /ship-issues through with no line, reading no issue, with or without numbers", () => {
+    const offline = { fail: "error connecting to api.github.com" };
+
+    for (const input of [
+      typed("/ship-issues"),
+      typed("/ship-issues 1061 1086"),
+      skillCall("ship-issues", `${TEMPLATE}#131`),
+    ]) {
+      expect(runHook(input, offline)).toEqual({
+        code: 0,
+        output: null,
+        calls: [],
+      });
+    }
+  });
+
+  it("stops /ship-spec and /ship-issues at once and offline in a clone without the library's release package, typed or through the Skill tool", () => {
+    const offline = { fail: "error connecting to api.github.com" };
+    const clone = templateClone();
+
+    expect(runHook(typed("/ship-issues"), offline, clone)).toEqual({
+      code: 0,
+      output: { decision: "block", reason: SHIP_ISSUES_LIBRARY_ONLY },
+      calls: [],
+    });
+    expect(runHook(skillCall("ship-issues", "131"), offline, clone)).toEqual({
+      code: 0,
+      output: {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: SHIP_ISSUES_LIBRARY_ONLY,
+        },
+      },
+      calls: [],
+    });
+    expect(runHook(typed("/ship-spec 90"), offline, clone)).toEqual({
+      code: 0,
+      output: { decision: "block", reason: SHIP_SPEC_LIBRARY_ONLY },
+      calls: [],
+    });
+    expect(runHook(skillCall("ship-spec"), offline, clone)).toEqual({
+      code: 0,
+      output: {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: SHIP_SPEC_LIBRARY_ONLY,
+        },
+      },
       calls: [],
     });
   });
