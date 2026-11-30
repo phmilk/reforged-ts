@@ -1,6 +1,6 @@
 // The convention test of the label `next` (#1062, ADR 0031): where an
 // Agent's work goes is said in one rule of AGENTS.md, the label is listed
-// beside the kind labels, and the five skills of the loop follow it. A later
+// beside the kind labels, and the six skills of the loop follow it. A later
 // edit that drops one of them fails here.
 import { describe, expect, it } from "vitest";
 
@@ -77,6 +77,12 @@ describe("the skills of the loop", () => {
       "makes the worktree from `origin/next`",
       "origin/next",
       "flight.md",
+    ],
+    [
+      "ship-issues",
+      "works the issue from `origin/next`",
+      "origin/next",
+      "SKILL.md",
     ],
     [
       "ship-branch",

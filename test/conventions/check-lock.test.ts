@@ -221,12 +221,14 @@ describe("the old lock, ship-spec-check.lock", () => {
 
   it("is named only by a stale-lock step that removes its leftover", () => {
     const mentions = leftoverMentions();
-    expect(
-      mentions.some((mention) =>
-        mention.startsWith(".claude/skills/ship-spec/SKILL.md:"),
-      ),
-      "ship-spec's stale-lock step removes the leftover",
-    ).toBe(true);
+    for (const skill of ["ship-spec", "ship-issues"]) {
+      expect(
+        mentions.some((mention) =>
+          mention.startsWith(`.claude/skills/${skill}/SKILL.md:`),
+        ),
+        `${skill}'s stale-lock step removes the leftover`,
+      ).toBe(true);
+    }
     expect(
       mentions.filter(
         (mention) => !isLeftoverStep(mention.replace(/^[^:]+:\d+:/, "")),

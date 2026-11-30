@@ -92,6 +92,7 @@ One line per Agent skill of the repository: its `SKILL.md`, then its trigger. Wh
 - [new-patch](.claude/skills/new-patch/SKILL.md): adopt a new game Patch, from a jass-history tag or a "New Patch detected" issue.
 - [next-step](.claude/skills/next-step/SKILL.md): print the next steps at the end of every `/grill-with-docs`, `/write-spec`, `/split-spec` and implement, or when explicitly asked for them.
 - [ship-branch](.claude/skills/ship-branch/SKILL.md): push an implement's branch and open its pull request, at the end of every implement or when explicitly asked to ship a branch.
+- [ship-issues](.claude/skills/ship-issues/SKILL.md): implement and ship the `ready-for-agent` issues outside a Spec, one after another, each with auto-merge, only when explicitly asked to.
 - [ship-spec](.claude/skills/ship-spec/SKILL.md): run a split Spec from its Frontier to its close, each Ticket shipped with auto-merge, when explicitly asked to ship a Spec.
 - [split-spec](.claude/skills/split-spec/SKILL.md): split a Spec into Tickets with its Coverage table, when explicitly asked to or when another skill asks for it. It replaces `to-tickets`.
 - [write-spec](.claude/skills/write-spec/SKILL.md): write a Spec when explicitly asked for one, or when another skill asks for one. It replaces `to-spec`.
