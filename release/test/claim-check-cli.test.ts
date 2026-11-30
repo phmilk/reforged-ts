@@ -1497,6 +1497,21 @@ describe("claim-check", () => {
     expect(received).toEqual([]);
   });
 
+  it("exits 1 naming the missing event file in the modes that read the event, before any request", async () => {
+    for (const mode of ["pull-request", "issue"]) {
+      const result = await run([mode], ISSUE_EVENT, { GITHUB_EVENT_PATH: "" });
+
+      expect(result).toEqual({
+        code: 1,
+        stdout: "",
+        stderr: "GITHUB_EVENT_PATH is not set.\n",
+        summary: "## Claim check\n\n- GITHUB_EVENT_PATH is not set.\n",
+        output: "",
+      });
+    }
+    expect(received).toEqual([]);
+  });
+
   it("exits 1 on an event of the other mode", async () => {
     const result = await run(["issue"], PULL_REQUEST_EVENT);
 

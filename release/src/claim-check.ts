@@ -46,7 +46,7 @@
  */
 import { appendFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { setTimeout } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { closingReferences, NEXT_BRANCH } from "./closing-keywords.ts";
@@ -2145,7 +2145,7 @@ async function rerunMode(
   output: Output,
 ): Promise<number> {
   const named = namedRunsOf(context.env);
-  const sleep = context.sleep ?? setTimeout;
+  const sleep = context.sleep ?? delay;
   const { repository } = settings;
   const summary: string[] = [];
   for (const { pullRequest, run } of named) {
@@ -2212,8 +2212,9 @@ export async function main(
   try {
     const settings = settingsOf(context.env);
     const api = gitHubApi(settings.base, settings.token, context.fetcher);
-    if (mode === "rerun")
+    if (mode === "rerun") {
       return await rerunMode(api, settings, context, output);
+    }
     if (settings.eventPath === undefined) {
       throw new ClaimCheckError("GITHUB_EVENT_PATH is not set.");
     }
