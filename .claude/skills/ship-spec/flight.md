@@ -28,7 +28,17 @@ Two more are handed back before their work, as none of the three: a Probe issue 
 3. **A stop before the work:** a Probe issue on a machine without the game, an issue labelled `next` whose repository has no branch `next` (`git ls-remote --exit-code origin refs/heads/next` fails: the Next branch is not started, [Starting a major](https://github.com/phmilk/reforged-ts/blob/master/docs/release.md#starting-a-major)), or a Template issue that needs a library version either unpublished or brought by an open sync pull request of the Template ([A library version not yet published](template-tickets.md#a-library-version-not-yet-published)), gets its "Stopping" comment now ([Stopping](#stopping)) and no worktree.
 4. **Make its worktree**, from the branch a triage left for the issue when there is one, else from `origin/<base>` (a Template issue's through the Template's checkout: [Its worktree](template-tickets.md#its-worktree)), then check its base. A triage may have pushed a branch for the issue, a Probe run's among them ([#1096](https://github.com/phmilk/reforged-ts/issues/1096)): a remote branch `*/<n>-*` of the issue's repository with no open pull request. List them with `git ls-remote --heads origin 'refs/heads/*/<n>-*'` (in the Template's checkout for a Template issue), and keep each `<branch>` for which `gh pr list -R <repo> --head <branch> --state open --json number --jq length` prints `0`. A Template issue's triage Probe branch, `probe/template-<n>-<slug>` in the library, is not of its repository and never matches. When more than one is kept, which one to start from is an Open decision: hand it back with them, before any worktree.
 
-   With none kept, the worktree starts from `origin/<base>`:
+   A branch the clone already has, `*/<n>-*` in `git branch --list '*/<n>-*'` (pushed or not: a triage ran here, or an earlier run worked the issue), comes first, and its commits are kept. When another worktree has it checked out (`git worktree list` names it), or a remote branch kept is another, or the clone has more than one, which one to start from is an Open decision, handed back as above. Otherwise the worktree takes it, and the remote branch when there is one, then `origin/<base>`, are merged into it before the base check:
+
+   ```sh
+   git fetch origin <base>
+   git worktree add .claude/worktrees/<n> <branch>
+   git -C .claude/worktrees/<n> merge --no-edit origin/<branch>   # only when the remote has <branch>
+   git -C .claude/worktrees/<n> merge --no-edit origin/<base>
+   git -C .claude/worktrees/<n> merge-base --is-ancestor origin/<base> HEAD
+   ```
+
+   With no local branch and no remote one kept, the worktree starts from `origin/<base>`:
 
    ```sh
    git fetch origin <base>
@@ -38,7 +48,7 @@ Two more are handed back before their work, as none of the three: a Probe issue 
 
    `<type>` is the Conventional Commits type of the work, `<slug>` a few kebab-case words of the issue's title. `--no-track` keeps the branch from tracking the remote branch it starts from, which a bare `git pull` in the worktree would pull; `/ship-branch` sets its upstream when it pushes (`git push -u origin HEAD`).
 
-   With one, `<branch>`, the worktree takes that branch, and `origin/<base>` is merged into it, a conflict resolved by intent or the issue stopped ([Merge conflicts](#merge-conflicts)); `/ship-branch` then pushes the work to the triage's branch:
+   With no local branch and one remote branch kept, `<branch>`, the worktree takes that branch, and `origin/<base>` is merged into it, a conflict resolved by intent or the issue stopped ([Merge conflicts](#merge-conflicts)); `/ship-branch` then pushes the work to the triage's branch:
 
    ```sh
    git fetch origin <base> <branch>
@@ -46,8 +56,6 @@ Two more are handed back before their work, as none of the three: a Probe issue 
    git -C .claude/worktrees/<n> merge --no-edit origin/<base>
    git -C .claude/worktrees/<n> merge-base --is-ancestor origin/<base> HEAD
    ```
-
-   When the clone already has a local branch of that name (`git rev-parse --verify --quiet refs/heads/<branch>` prints a hash: the triage ran here, or an earlier run worked it), its commits are kept: the worktree takes the local branch, `git worktree add .claude/worktrees/<n> <branch>`, and `origin/<branch>`, then `origin/<base>`, are merged into it (`git -C .claude/worktrees/<n> merge --no-edit origin/<branch>`, the same for `origin/<base>`) before the base check.
 
    **An issue labelled `next`** goes to the Next branch ([The `next` label](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/triage-labels.md#the-next-label)): its `<base>` is `next` in every command of this file and of its implementer's prompt, so its worktree is made from `origin/next`. For a Template issue labelled `next`, `next` also stands wherever [`template-tickets.md`](template-tickets.md) says `main`.
 

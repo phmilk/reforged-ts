@@ -36,7 +36,7 @@ git -C "$template-worktrees/<ticket>" merge --no-edit origin/main
 git -C "$template-worktrees/<ticket>" merge-base --is-ancestor origin/main HEAD
 ```
 
-A local branch of that name already in the Template's checkout is taken as "An issue in flight" says for the library's, its commands with `-C "$template"` and this folder.
+A branch `*/<ticket>-*` the Template's checkout already has is taken as "An issue in flight" says for the library's, its commands with `-C "$template"` and the worktree's folder `$template-worktrees/<ticket>`.
 
 It is removed as a library worktree is ([Removing a worktree](flight.md#removing-a-worktree)), through the Template's checkout: every `git` command there takes `-C "$template"`.
 
@@ -116,7 +116,7 @@ Otherwise the Ticket stops before its work, like a Probe Ticket on a machine wit
 
 The versions and the sync pull requests are recomputed at each run, never read back from that comment, since more changesets may land and more releases sync meanwhile.
 
-**Resuming it.** Held by the login with no pull request, a Ticket stopped for a library version needs no human answer: when the run resumes it (step 4 of [`SKILL.md`](SKILL.md) for a Ticket, of [`ship-issues`](../ship-issues/SKILL.md) for an issue outside a Spec), it runs the check above again, and starts it as the skill starts a new one (step 5 of [`SKILL.md`](SKILL.md), step 6 of `ship-issues`) once npm holds every version and no open sync pull request brings one: the sync pull request it waited for has merged into `main`, or was closed unmerged and the implementer installs the version; otherwise its stop stands, in the ledger with the versions still unpublished and the sync pull requests still open.
+**Resuming it.** Held by the login with no pull request, a Ticket stopped for a library version needs no human answer: when the run resumes it (step 4 of [`SKILL.md`](SKILL.md) for a Ticket, of [`ship-issues`](../ship-issues/SKILL.md) for an issue outside a Spec), it runs the check above again, and carries it on through [An issue in flight](flight.md) from its step 4, its Claim already made, once npm holds every version and no open sync pull request brings one: the sync pull request it waited for has merged into `main`, or was closed unmerged and the implementer installs the version; otherwise its stop stands, in the ledger with the versions still unpublished and the sync pull requests still open.
 
 An implementer that finds, in its work, that it needs a library change no blocker names stops and reports the change, and the Ticket stops with it as its question: which library Ticket delivers it is a human's call.
 
