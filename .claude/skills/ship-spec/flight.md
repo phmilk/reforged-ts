@@ -17,7 +17,7 @@ It ends one of three ways, each handed back to the skill that runs it, which put
 
 - **Merged:** its pull request merged, its worktree and its branch removed.
 - **Stopped:** its "Stopping" comment on the issue ([Stopping](#stopping)), its worktree removed and its branch kept, for the next run.
-- **An Open decision**, handed back with its options, the recommended one first, as the implementer reported them: `ship-spec` stops the Ticket on it, with the options as the question of its "Stopping" comment ([Stopping](#stopping)); `ship-issues` asks it of the Collaborator, then continues the same implementer by its id with the answer, and the issue goes on from step 6 ([its `SKILL.md`](../ship-issues/SKILL.md)).
+- **An Open decision**, handed back with its options, the recommended one first, as the implementer reported them: `ship-spec` stops the Ticket on it, with the options as the question of its "Stopping" comment ([Stopping](#stopping)); `ship-issues` asks it of the Collaborator, then continues the same implementer by its id with the answer, and the issue goes on from step 6; one handed back before any implementer (which triage branch to start from, step 4) goes on from step 4 with the branch chosen, its implementer given the answer ([its `SKILL.md`](../ship-issues/SKILL.md)).
 
 Two more are handed back before their work, as none of the three: a Probe issue in a run that leaves them out, with no Claim and no write (step 1), and an issue a second login took meanwhile, its Claim withdrawn with a comment why (step 2).
 
@@ -36,7 +36,9 @@ Two more are handed back before their work, as none of the three: a Probe issue 
    git -C .claude/worktrees/<n> merge-base --is-ancestor origin/<base> HEAD
    ```
 
-   With one, `<branch>`, the worktree takes that branch, and `origin/<base>` is merged into it, a conflict resolved by intent or the issue stopped ([Merge conflicts](#merge-conflicts)):
+   `<type>` is the Conventional Commits type of the work, `<slug>` a few kebab-case words of the issue's title. `--no-track` keeps the branch from tracking the remote branch it starts from, which a bare `git pull` in the worktree would pull; `/ship-branch` sets its upstream when it pushes (`git push -u origin HEAD`).
+
+   With one, `<branch>`, the worktree takes that branch, and `origin/<base>` is merged into it, a conflict resolved by intent or the issue stopped ([Merge conflicts](#merge-conflicts)); `/ship-branch` then pushes the work to the triage's branch:
 
    ```sh
    git fetch origin <base> <branch>
@@ -45,7 +47,7 @@ Two more are handed back before their work, as none of the three: a Probe issue 
    git -C .claude/worktrees/<n> merge-base --is-ancestor origin/<base> HEAD
    ```
 
-   `<type>` is the Conventional Commits type of the work, `<slug>` a few kebab-case words of the issue's title. `--no-track` keeps the branch from tracking the remote branch it starts from, which a bare `git pull` in the worktree would pull; `/ship-branch` sets its upstream when it pushes (`git push -u origin HEAD`), the triage's branch then carrying the work.
+   When the clone already has a local branch of that name (`git rev-parse --verify --quiet refs/heads/<branch>` prints a hash: the triage ran here, or an earlier run worked it), its commits are kept: the worktree takes the local branch, `git worktree add .claude/worktrees/<n> <branch>`, and `origin/<branch>`, then `origin/<base>`, are merged into it (`git -C .claude/worktrees/<n> merge --no-edit origin/<branch>`, the same for `origin/<base>`) before the base check.
 
    **An issue labelled `next`** goes to the Next branch ([The `next` label](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/triage-labels.md#the-next-label)): its `<base>` is `next` in every command of this file and of its implementer's prompt, so its worktree is made from `origin/next`. For a Template issue labelled `next`, `next` also stands wherever [`template-tickets.md`](template-tickets.md) says `main`.
 

@@ -187,7 +187,7 @@ flowchart TD
 A decision that is the Collaborator's, an Open decision met mid-work among them, is put to them as a question when the session can ask, in one shape whichever skill asks it ([#1094](https://github.com/phmilk/reforged-ts/issues/1094)). The Collaborator may follow the session from a phone through Remote Control.
 
 - **Who asks.** Only the main conversation asks, with `AskUserQuestion`. A Subagent never does: it stops and reports the decision with its options, and the main conversation asks ([#1093](https://github.com/phmilk/reforged-ts/issues/1093)).
-- **The header.** A question's `header` is the issue's reference, at most 12 characters: `#<n>` for an issue of the library (`#1041`), `tpl#<n>` for an issue of the Template (`tpl#131`).
+- **The header.** A question's `header` is the issue's reference, at most 12 characters: `#<n>` for an issue of the library (`#1041`), `tpl#<n>` for an issue of the Template (`tpl#131`). A question about no single issue, `ship-issues`' confirmation of its list, takes the skill's name, `ship-issues`.
 - **The text.** It stands alone on a phone: the issue's title and number, the decision, and one line of why.
 - **The options.** They come from the report that met the decision. The recommended one comes first, its label ending in "(Recommended)", and each option's description says its consequence. A question has 2 to 4 options, and a call asks 1 to 4 questions, more in later calls; a question that depends on another's answer goes in a later call.
 - **The language.** The question and its options are in the conversation's language. What is written back is in English, the answer translated.
