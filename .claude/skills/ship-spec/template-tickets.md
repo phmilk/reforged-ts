@@ -27,6 +27,15 @@ git -C "$template-worktrees/<ticket>" merge-base --is-ancestor origin/main HEAD
 
 `--no-track`, as for a library worktree, keeps the branch from tracking `origin/main`.
 
+When a triage left one branch for the issue in the Template ([An issue in flight](flight.md#steps), step 4, its lookup run in the Template's checkout), the worktree takes that branch instead, merged with `origin/main`:
+
+```sh
+git -C "$template" fetch origin main <branch>
+git -C "$template" worktree add --no-track "$template-worktrees/<ticket>" -b <branch> origin/<branch>
+git -C "$template-worktrees/<ticket>" merge --no-edit origin/main
+git -C "$template-worktrees/<ticket>" merge-base --is-ancestor origin/main HEAD
+```
+
 It is removed as a library worktree is ([Removing a worktree](flight.md#removing-a-worktree)), through the Template's checkout: every `git` command there takes `-C "$template"`.
 
 ## Its Claim

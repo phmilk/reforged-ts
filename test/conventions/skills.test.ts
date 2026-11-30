@@ -16,6 +16,9 @@
 //   or AGENTS.md or the development loop doc names a Replaced skill without
 //   its variant on the same line (ADR 0027);
 // - the list of what is shared names a lock, skill or file that is not there;
+// - `ship-spec` or `ship-issues` is no repository skill, or a Skill variant,
+//   or its SKILL.md no longer links "An issue in flight" (`flight.md`) and
+//   the implementer's prompts (`implementer.md`) of ship-spec's folder;
 // - a skill, shared or not, takes a name Claude Code reserves, so it is never
 //   loaded;
 // - an Upstream skill could be rewritten by git or by `pnpm format`, or a
@@ -165,6 +168,53 @@ describe("the Agent skills of .claude/skills/", () => {
       "the Skill variants: ship-spec records no metadata.upstream",
     ).not.toContain("ship-spec");
   });
+
+  // ship-issues, as ship-spec, invokes Upstream skills by name, records no
+  // upstream and replaces nothing (#1118).
+  it("has ship-issues, which invokes Upstream skills by name, as a repository skill, no Skill variant and no replacement", () => {
+    expect(repository, "the repository's own skills").toContain("ship-issues");
+    expect(
+      variants().map(({ folder }) => folder),
+      "the Skill variants: ship-issues records no metadata.upstream",
+    ).not.toContain("ship-issues");
+    expect(
+      Object.values(replacedSkills()),
+      "the variants of the map of Replaced skills",
+    ).not.toContain("ship-issues");
+    const text = read(`${skillsFolder}/ship-issues/SKILL.md`);
+    for (const name of [
+      "tdd",
+      "code-review",
+      "diagnosing-bugs",
+      "ship-branch",
+    ]) {
+      expect(text, `ship-issues invokes /${name} by name`).toContain(
+        `\`/${name}\``,
+      );
+    }
+  });
+
+  // What one issue needs from its Claim to its end lives in "An issue in
+  // flight" and its implementer's prompts, in ship-spec's folder, and both
+  // skills carry each issue through them (#1117, #1118).
+  it.each([
+    ["ship-spec", ""],
+    ["ship-issues", "../ship-spec/"],
+  ])(
+    "has the SKILL.md of %s link flight.md and implementer.md",
+    (name, prefix) => {
+      const text = read(`${skillsFolder}/${name}/SKILL.md`);
+      for (const file of ["flight.md", "implementer.md"]) {
+        expect(text, `${name} links ${prefix}${file}`).toContain(
+          `](${prefix}${file})`,
+        );
+        expect(
+          existsSync(join(root, skillsFolder, name, prefix, file)),
+          `${prefix}${file} exists beside ${name}'s SKILL.md`,
+        ).toBe(true);
+      }
+    },
+  );
 
   it("has every Upstream skill of the lock, from mattpocock/skills, with the content the lock records", () => {
     const problems = Object.entries(lock()).flatMap(([name, entry]) => {
@@ -506,6 +556,12 @@ describe("the list of what both repositories share", () => {
       ),
     ];
     expect(problems, "the names of .claude/shared.json").toEqual([]);
+  });
+
+  it("shares ship-spec and ship-issues with the Template", () => {
+    expect(shared.skills).toEqual(
+      expect.arrayContaining(["ship-spec", "ship-issues"]),
+    );
   });
 });
 

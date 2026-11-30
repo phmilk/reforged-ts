@@ -5,12 +5,13 @@
 // prompt and one fix-only prompt, filled in with the item. It fails when:
 //
 // - `flight.md` loses an input or an end of its interface, or a section it
-//   holds;
-// - a section moved into `flight.md` is written again in `ship-spec`'s
-//   SKILL.md, or that SKILL.md loses what it keeps or its link to
-//   `flight.md`;
+//   holds, or no longer starts a worktree from a triage's branch (#1118);
+// - a section moved into `flight.md` is written again in `ship-spec`'s or
+//   `ship-issues`' SKILL.md, or either loses its link to `flight.md`, or
+//   `ship-spec`'s loses what it keeps;
 // - `implementer.md` holds more or fewer than two prompts, loses one of the
-//   two items, or no longer stops at an Open decision with its options.
+//   two items, no longer stops at an Open decision with its options, or no
+//   longer has an answer written under "Decided by the Collaborator".
 import { describe, expect, it } from "vitest";
 
 import { headings, lines, section } from "./markdown.js";
@@ -75,11 +76,34 @@ describe('flight.md, "An issue in flight"', () => {
     expect(interfaceText).toContain(text);
   });
 
-  it("has ship-spec stop the Ticket on an Open decision", () => {
+  it("has ship-spec stop the Ticket on an Open decision, and ship-issues ask it", () => {
     const end = lines(interfaceText).find((line) =>
       line.includes("**An Open decision**"),
     );
     expect(end).toContain("`ship-spec` stops the Ticket");
+    expect(end).toContain("`ship-issues` asks it");
+  });
+
+  it("is run by ship-spec and ship-issues, the skill's name in the lock's holder", () => {
+    const skillInput = lines(interfaceText).find((line) =>
+      line.includes("**The skill**"),
+    );
+    expect(skillInput).toContain("`ship-spec`");
+    expect(skillInput).toContain("`ship-issues`");
+  });
+
+  // A triage may leave a branch for the issue, a Probe's among them: the
+  // implement starts from it (#1096, #1118).
+  it("starts every issue's worktree from a triage's remote branch with no open pull request, merged with the base, and asks which of several", () => {
+    const steps = (section(flight, "## Steps") ?? []).join("\n");
+    expect(steps).toContain(
+      "git ls-remote --heads origin 'refs/heads/*/<n>-*'",
+    );
+    expect(steps).toContain("--state open");
+    expect(steps).toContain(
+      "git -C .claude/worktrees/<n> merge --no-edit origin/<base>",
+    );
+    expect(steps).toMatch(/more than one[^.]*an Open decision/i);
   });
 
   it("claims a Ticket with its Spec in one command, an issue outside a Spec alone, read back for a second login", () => {
@@ -96,6 +120,18 @@ describe('flight.md, "An issue in flight"', () => {
   it("reads template-tickets.md and known-flakes.md beside it", () => {
     expect(flight).toContain("](template-tickets.md");
     expect(flight).toContain("](known-flakes.md)");
+  });
+});
+
+describe("ship-issues' SKILL.md", () => {
+  const issues = read(".claude/skills/ship-issues/SKILL.md");
+
+  it.each(moved)("writes no %s, which flight.md holds", (heading) => {
+    expect(headings(issues, "##")).not.toContain(heading);
+  });
+
+  it("reads flight.md for each issue", () => {
+    expect(issues).toContain("](../ship-spec/flight.md)");
   });
 });
 
@@ -165,5 +201,15 @@ describe("implementer.md", () => {
       ).toEqual([expect.stringContaining("its holder `<skill> <repo>#<n>`")]);
     }
     expect(intro).toContain("`<skill>` the name of the skill");
+  });
+
+  // ship-issues asks an Open decision and continues the same implementer
+  // with the answer, which the pull request's body keeps (#1115, #1118).
+  it("has an implementer continued with an answer write it under Decided by the Collaborator through /ship-branch", () => {
+    const answer = lines(implementer).find((line) =>
+      line.includes("with the Collaborator's answer"),
+    );
+    expect(answer).toContain('"Decided by the Collaborator"');
+    expect(answer).toContain("`/ship-branch`");
   });
 });

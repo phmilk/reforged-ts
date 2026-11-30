@@ -5,7 +5,7 @@ The prompt that [`flight.md`](flight.md), "An issue in flight", gives each imple
 - **A Ticket:** `<item>` is "Ticket #<n> of <repo>, a Ticket of the Spec phmilk/reforged-ts#<spec>", and `<start>` is "Start from the Ticket: `gh issue view <n> -R <repo> --comments`, then the sections of the Spec its "Parent" names (`gh issue view <spec> -R phmilk/reforged-ts`)."
 - **An issue outside a Spec:** `<item>` is "issue #<n> of <repo>, outside a Spec", and `<start>` is "Start from the issue and its comments, its agent brief: `gh issue view <n> -R <repo> --comments`."
 
-`<repo>` is the issue's repository and `<base>` the branch its pull request goes to: `phmilk/reforged-ts` and `master`, or for a Template issue `phmilk/reforged-ts-template` and `main` ([`template-tickets.md`](template-tickets.md)); `next` for an issue labelled `next` (`flight.md`, step 4). `<folder>` is the absolute path of this folder in the library's clone, `<lock>` the absolute path of the check lock, and `<skill>` the name of the skill that runs the issue, `ship-spec` for a Ticket, which with `<repo>#<n>` makes the lock's holder (`flight.md`, "The check lock"). `<Probe issues>` is "left out" when the prompt of the run asked for no Probe issues, else "taken" (`flight.md`, "Probe issues").
+`<repo>` is the issue's repository and `<base>` the branch its pull request goes to: `phmilk/reforged-ts` and `master`, or for a Template issue `phmilk/reforged-ts-template` and `main` ([`template-tickets.md`](template-tickets.md)); `next` for an issue labelled `next` (`flight.md`, step 4). `<folder>` is the absolute path of this folder in the library's clone, `<lock>` the absolute path of the check lock, and `<skill>` the name of the skill that runs the issue, `ship-spec` for a Ticket and `ship-issues` for an issue outside a Spec, which with `<repo>#<n>` makes the lock's holder (`flight.md`, "The check lock"). `<Probe issues>` is "left out" when the prompt of the run asked for no Probe issues, else "taken" (`flight.md`, "Probe issues").
 
 ```text
 You are the implementer of <item>. <start> Every `gh` call names its repository with `-R`.
@@ -32,6 +32,8 @@ Commands in the foreground, each with a timeout of at most ten minutes (`timeout
 ```
 
 When "An issue in flight" continues an implementer by its id (a `DIRTY` pull request), its message names the pull request and asks for `origin/<base>` merged by intent, the checks the merge touches run under the check lock, and the push.
+
+When `ship-issues` continues one by its id with the Collaborator's answer to the Open decision it reported, its message gives the question, the answer in English and the date it was given, and asks it to go on from where it stopped with the answer, to write it under "Decided by the Collaborator" in its pull request's body through `/ship-branch` (which leaves auto-merge on for an answered Open decision), and to report once more as the prompt says. Free text of the Collaborator's that opens new ground is handed to it the same way, and its next report is a new round ([Asking the Collaborator](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/development-loop.md#asking-the-collaborator)). After "logged in?" (`flight.md`, step 6), its message says the Collaborator logged in to Battle.net and asks it to run the Probe again.
 
 When it continues one for a red CI (`flight.md`, "A red CI"), its message names the pull request, the failed check and its run's link, and asks for what the fix-only prompt below asks, from "Work:" on.
 
