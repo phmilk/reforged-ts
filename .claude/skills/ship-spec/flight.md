@@ -19,7 +19,7 @@ It ends one of three ways, each handed back to the skill that runs it, which put
 - **Stopped:** its "Stopping" comment on the issue ([Stopping](#stopping)), its worktree removed and its branch kept, for the next run.
 - **An Open decision**, handed back with its options, the recommended one first, as the implementer reported them: `ship-spec` stops the Ticket on it, with the options as the question of its "Stopping" comment ([Stopping](#stopping)).
 
-Two issues are handed back before their work, neither of the three: a Probe issue in a run that leaves them out, left out with no Claim and no write (step 1), and an issue a second login took meanwhile, taken, its Claim withdrawn with a comment why (step 2).
+Two more are handed back before their work, as none of the three: a Probe issue in a run that leaves them out, with no Claim and no write (step 1), and an issue a second login took meanwhile, its Claim withdrawn with a comment why (step 2).
 
 ## Steps
 
@@ -36,7 +36,7 @@ Two issues are handed back before their work, neither of the three: a Probe issu
 
    `<type>` is the Conventional Commits type of the work, `<slug>` a few kebab-case words of the issue's title. `--no-track` keeps the branch from tracking `origin/<base>`, which a bare `git pull` in the worktree would pull; `/ship-branch` sets its upstream when it pushes (`git push -u origin HEAD`).
 
-   **An issue labelled `next`** goes to the Next branch ([The `next` label](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/triage-labels.md#the-next-label)): its `<base>` is `next`, a Template issue's too, wherever [`template-tickets.md`](template-tickets.md) says `main`. So its worktree is made from `origin/next` and its base checked against `origin/next`, its implementer's `<base>` is `next`, and a `DIRTY` pull request (step 7) merges `origin/next`.
+   **An issue labelled `next`** goes to the Next branch ([The `next` label](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/triage-labels.md#the-next-label)): its `<base>` is `next` in every command of this file and of its implementer's prompt, so its worktree is made from `origin/next`. For a Template issue labelled `next`, `next` also stands wherever [`template-tickets.md`](template-tickets.md) says `main`.
 
 5. **Spawn its implementer**, an unnamed Subagent with the prompt of [`implementer.md`](implementer.md), its placeholders filled. Keep its id.
 6. **Hear its report.** It ends one of three ways:
@@ -66,7 +66,7 @@ The repository's rules name where a human is needed; there, the issue stops ([St
 
 ## Probe issues
 
-A Probe issue is an issue labelled `probe`, a phrase and not a term of the glossary, a Probe Ticket when it is a Ticket: its work includes a Probe run, so a human may have to log in to Battle.net while it is worked ([The `probe` label](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/triage-labels.md#the-probe-label)). Tell one by its label, never by its body: an issue that speaks of the game without the label is not one.
+A Probe issue is an issue labelled `probe`, a Probe Ticket when it is a Ticket: its work includes a Probe run, so a human may have to log in to Battle.net while it is worked ([The `probe` label](https://github.com/phmilk/reforged-ts/blob/master/docs/agents/triage-labels.md#the-probe-label)). Tell one by its label, never by its body: an issue that speaks of the game without the label is not one.
 
 - **The default is to take them.** They are left out only when the prompt of the run asks for it (for `ship-spec`, "no Probe Tickets").
 - **Asked for no Probe issues:** the run takes no Claim on one, creates no worktree and writes no "Stopping" comment (step 1), and carries on with the others. The skill that runs it lists them in its end, as its `SKILL.md` says.
