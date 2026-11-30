@@ -1408,7 +1408,13 @@ describe("claim-check rerun (#1124)", () => {
     // In process, so that the wait is a recorded sleep and not five seconds.
     const statuses = ["queued", "in_progress", "completed"];
     const fetcher: typeof fetch = (input, init) => {
-      const path = String(input).slice(base.length);
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      const path = url.slice(base.length);
       if (path === `/repos/${REPOSITORY}/actions/runs/900`) {
         const status = statuses.shift() ?? "completed";
         return Promise.resolve(
