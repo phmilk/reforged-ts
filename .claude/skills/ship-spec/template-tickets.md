@@ -105,7 +105,7 @@ Otherwise the Ticket stops before its work, like a Probe Ticket on a machine wit
 
 The versions and the sync pull requests are recomputed at each run, never read back from that comment, since more changesets may land and more releases sync meanwhile.
 
-**Resuming it.** Held by the login with no pull request, a Ticket stopped for a library version needs no human answer: when the run resumes it (step 4 of [`SKILL.md`](SKILL.md) for a Ticket), it runs the check above again, and starts the Ticket as step 5 does once npm holds every version and no open sync pull request brings one: the sync pull request it waited for has merged into `main`, or was closed unmerged and the implementer installs the version; otherwise its stop stands, in the ledger with the versions still unpublished and the sync pull requests still open.
+**Resuming it.** Held by the login with no pull request, a Ticket stopped for a library version needs no human answer: when the run resumes it (step 4 of [`SKILL.md`](SKILL.md) for a Ticket), it runs the check above again, and starts the Ticket as step 5 of [`SKILL.md`](SKILL.md) does once npm holds every version and no open sync pull request brings one: the sync pull request it waited for has merged into `main`, or was closed unmerged and the implementer installs the version; otherwise its stop stands, in the ledger with the versions still unpublished and the sync pull requests still open.
 
 An implementer that finds, in its work, that it needs a library change no blocker names stops and reports the change, and the Ticket stops with it as its question: which library Ticket delivers it is a human's call.
 

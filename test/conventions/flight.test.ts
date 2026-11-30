@@ -157,4 +157,13 @@ describe("implementer.md", () => {
     expect(stop).toContain("an Open decision");
     expect(stop).toContain("report its options");
   });
+
+  it("gives both prompts the lock's holder, the skill's name with the issue", () => {
+    for (const block of [prompt, fixOnly]) {
+      expect(
+        block.filter((line) => line.includes("under the check lock `<lock>`")),
+      ).toEqual([expect.stringContaining("its holder `<skill> <repo>#<n>`")]);
+    }
+    expect(intro).toContain("`<skill>` the name of the skill");
+  });
 });

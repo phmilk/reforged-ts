@@ -46,7 +46,7 @@ The **ledger** is the end comment in the making: one line per merged pull reques
 
    Then remove every worktree of the run that is left ([Removing a worktree](flight.md#removing-a-worktree)), and the check lock when it is stale. Done when the end comment is on the Spec and printed in the chat, word for word.
 
-A run with a stop starts no new Ticket and ends at step 8 once the others in flight end. Run again, `/ship-spec <spec>` resumes from GitHub's state (step 4).
+Run again after a stop, `/ship-spec <spec>` resumes from GitHub's state (step 4).
 
 ## The end comment
 

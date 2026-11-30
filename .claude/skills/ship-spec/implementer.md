@@ -1,11 +1,11 @@
 # The implementer's prompts
 
-The prompt "An issue in flight" gives each implementer Subagent ([`flight.md`](flight.md), step 5), and the fix-only prompt below, their placeholders filled. They carry pointers and rules, never the issue's text: the implementer starts from its issue. Both are filled in with the item, one of two, the rest common to both:
+The prompt that [`flight.md`](flight.md), "An issue in flight", gives each implementer Subagent at its step 5, and the fix-only prompt below, their placeholders filled. They carry pointers and rules, never the issue's text: the implementer starts from its issue. Both are filled in with the item, one of two, the rest common to both:
 
 - **A Ticket:** `<item>` is "Ticket #<n> of <repo>, a Ticket of the Spec phmilk/reforged-ts#<spec>", and `<start>` is "Start from the Ticket: `gh issue view <n> -R <repo> --comments`, then the sections of the Spec its "Parent" names (`gh issue view <spec> -R phmilk/reforged-ts`)."
 - **An issue outside a Spec:** `<item>` is "issue #<n> of <repo>, outside a Spec", and `<start>` is "Start from the issue and its comments, its agent brief: `gh issue view <n> -R <repo> --comments`."
 
-`<repo>` is the issue's repository and `<base>` the branch its pull request goes to: `phmilk/reforged-ts` and `master`, or for a Template issue `phmilk/reforged-ts-template` and `main` ([`template-tickets.md`](template-tickets.md)); `next` for an issue labelled `next` (`flight.md`, step 4). `<folder>` is the absolute path of this folder in the library's clone, and `<lock>` the absolute path of the check lock (`flight.md`, "The check lock"). `<Probe issues>` is "left out" when the prompt of the run asked for no Probe issues, else "taken" (`flight.md`, "Probe issues").
+`<repo>` is the issue's repository and `<base>` the branch its pull request goes to: `phmilk/reforged-ts` and `master`, or for a Template issue `phmilk/reforged-ts-template` and `main` ([`template-tickets.md`](template-tickets.md)); `next` for an issue labelled `next` (`flight.md`, step 4). `<folder>` is the absolute path of this folder in the library's clone, `<lock>` the absolute path of the check lock, and `<skill>` the name of the skill that runs the issue, `ship-spec` for a Ticket, which with `<repo>#<n>` makes the lock's holder (`flight.md`, "The check lock"). `<Probe issues>` is "left out" when the prompt of the run asked for no Probe issues, else "taken" (`flight.md`, "Probe issues").
 
 ```text
 You are the implementer of <item>. <start> Every `gh` call names its repository with `-R`.
@@ -17,7 +17,7 @@ Read first, in the worktree: `AGENTS.md`, `GLOSSARY.md` and the ADRs of the issu
 Work:
 1. `pnpm install` in the worktree. In the Template, install each published library version the issue needs that `origin/main` does not install yet and no open sync pull request or sync run still going brings, at the range the sync writes (`pnpm add <package>@^<version>`), and say so in the pull request (`<folder>/template-tickets.md`, "A library version not yet published").
 2. Build each criterion of the issue test-first with `/tdd`, at the seams the issue names, or for a Ticket the Spec's Testing Decisions. Typecheck and run single test files as often as you like.
-3. Run the full `pnpm check` under the check lock `<lock>`, as `<folder>/flight.md`, "The check lock", says: take it, run each command of the `check` script of the worktree's package.json in the foreground within ten minutes (in the library, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` and the rest), then release it, whatever the result. When it is red, run one `/diagnosing-bugs` pass on the failure, make the one fix it leads to, commit it and run the check again.
+3. Run the full `pnpm check` under the check lock `<lock>`, its holder `<skill> <repo>#<n>`, as `<folder>/flight.md`, "The check lock", says: take it, run each command of the `check` script of the worktree's package.json in the foreground within ten minutes (in the library, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` and the rest), then release it, whatever the result. When it is red, run one `/diagnosing-bugs` pass on the failure, make the one fix it leads to, commit it and run the check again.
 4. Where the repository has a `.changeset/` folder, add the changeset `docs/release.md` asks for (`pnpm changeset add --empty` when nothing published changes), committed; the Template has none. Commit with Conventional Commit messages.
 5. Check each criterion of the issue's body you delivered (`gh issue edit <n> -R <repo> --body-file <file>`), with the `Outcome:` line of each "check whether…".
 6. Run `/ship-branch` (`<folder>/../ship-branch/SKILL.md`) from the worktree, so its pull request opens in <repo> against `<base>`. Its `/code-review` runs here, so its fixes start from the context that wrote the code: wait for its reviewers' reports in the same turn, never ending a turn on them; every `pnpm check` it runs is held under the check lock as in step 3. Its pull request names the issue, never a Spec, and turns on auto-merge with `gh pr merge --auto --squash` unless something waits for a human.
@@ -50,7 +50,7 @@ Work:
 1. `pnpm install` in the worktree.
 2. One `/diagnosing-bugs` pass on the failed job's log (`gh run view <run> -R <repo> --log-failed`).
 3. The one fix it leads to, committed with a Conventional Commit message that ends with the trailer `Red-CI-run: <run>`, which tells a later run the pull request has had its fix.
-4. The checks the fix touches, under the check lock `<lock>`, as `<folder>/flight.md`, "The check lock", says, then `git push`.
+4. The checks the fix touches, under the check lock `<lock>`, its holder `<skill> <repo>#<n>`, as `<folder>/flight.md`, "The check lock", says, then `git push`.
 
 You may push your branch and post the "Stopping" comment on the issue. Nothing else on GitHub: no rerun (reruns are the run's, and only of a known flake), no other comment, and never a merge.
 
