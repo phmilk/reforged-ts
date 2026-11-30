@@ -194,6 +194,18 @@ describe("the Agent skills of .claude/skills/", () => {
     }
   });
 
+  // The test of .claude/shared.json reads its names whatever they are, and
+  // stays as it was: this case says which two skills the Template gets
+  // (#1118, #1120).
+  it("shares ship-spec and ship-issues with the Template", () => {
+    const { skills } = JSON.parse(read(".claude/shared.json")) as {
+      skills: string[];
+    };
+    expect(skills).toEqual(
+      expect.arrayContaining(["ship-spec", "ship-issues"]),
+    );
+  });
+
   // What one issue needs from its Claim to its end lives in "An issue in
   // flight" and its implementer's prompts, in ship-spec's folder, and both
   // skills carry each issue through them (#1117, #1118).
@@ -556,12 +568,6 @@ describe("the list of what both repositories share", () => {
       ),
     ];
     expect(problems, "the names of .claude/shared.json").toEqual([]);
-  });
-
-  it("shares ship-spec and ship-issues with the Template", () => {
-    expect(shared.skills).toEqual(
-      expect.arrayContaining(["ship-spec", "ship-issues"]),
-    );
   });
 });
 

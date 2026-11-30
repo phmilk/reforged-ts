@@ -7,11 +7,12 @@
 // the same pull request.
 import { describe, expect, it } from "vitest";
 
-import { section } from "./markdown.js";
+import { proseLines, section } from "./markdown.js";
 import { read } from "./repository.js";
 
 const SHIP_ISSUES = ".claude/skills/ship-issues/SKILL.md";
 const NEXT_STEP = ".claude/skills/next-step/SKILL.md";
+const COMMAND = "pnpm issues:takeable --json";
 const SHAPE = "{ login, takeable, waiting, held, otherClaims, skipped }";
 
 describe("the command", () => {
@@ -44,20 +45,24 @@ describe("the command", () => {
 
 describe("its readers", () => {
   it.each([
-    ["ship-issues", SHIP_ISSUES, "pnpm issues:takeable --json"],
-    ["next-step", NEXT_STEP, "pnpm issues:takeable --json"],
-  ])(
-    "%s reads it with --json, by its fields, as a contract",
-    (_, path, command) => {
-      const text = read(path);
-      expect(text).toContain(command);
-      expect(text).toContain("`takeable`");
-      expect(text).toContain("`waiting`");
-      expect(text).toMatch(
-        /its shape is a contract, so a change to it changes this skill in the same pull request/i,
-      );
-    },
-  );
+    ["ship-issues", SHIP_ISSUES],
+    ["next-step", NEXT_STEP],
+  ])("%s reads it with --json, by its fields, as a contract", (_, path) => {
+    // The line that reads the command, from the command on: a line of
+    // next-step reads spec:frontier's `takeable` before it.
+    const line = proseLines(read(path)).find(
+      (candidate) =>
+        candidate.includes(COMMAND) && candidate.includes("is a contract"),
+    );
+    expect(line, `the line of ${path} that reads ${COMMAND}`).toBeDefined();
+    const reading = line?.slice(line.indexOf(COMMAND)) ?? "";
+    for (const field of ["`takeable`", "`waiting`"]) {
+      expect(reading, `it reads ${field}`).toContain(field);
+    }
+    expect(reading).toMatch(
+      /shape is a contract, so a change to it changes this skill in the same pull request/,
+    );
+  });
 });
 
 describe("next-step after a lone implement outside a Spec", () => {
@@ -71,9 +76,9 @@ describe("next-step after a lone implement outside a Spec", () => {
     );
   });
 
-  it("does not run after /ship-spec or /ship-issues, which end on their own report", () => {
-    expect(text).toMatch(
-      /not after `\/ship-spec` or `\/ship-issues`, which end on their own report/,
+  it("leaves the end of /ship-spec and /ship-issues to their own report", () => {
+    expect(text).toContain(
+      "`/ship-spec` and `/ship-issues` end on their own report, which takes its place",
     );
   });
 });
