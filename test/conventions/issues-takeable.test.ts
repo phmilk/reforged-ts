@@ -70,7 +70,9 @@ describe("next-step after a lone implement outside a Spec", () => {
 
   it("names /ship-issues when the command lists a takeable or waiting issue, else stops after /clear", () => {
     const steps = (section(text, "## Steps") ?? []).join("\n");
-    expect(steps).toContain("`/ship-issues`");
+    expect(steps).toContain(
+      "When it lists one, `/ship-issues` follows `/clear`",
+    );
     expect(steps).toMatch(
       /An issue outside a Spec stops after `\/clear` when `pnpm issues:takeable --json` lists no issue in `takeable` or `waiting`/,
     );
@@ -78,7 +80,7 @@ describe("next-step after a lone implement outside a Spec", () => {
 
   it("leaves the end of /ship-spec and /ship-issues to their own report", () => {
     expect(text).toContain(
-      "`/ship-spec` and `/ship-issues` end on their own report, which takes its place",
+      "`/ship-spec` and `/ship-issues` end on their own report, in place of this skill",
     );
   });
 });

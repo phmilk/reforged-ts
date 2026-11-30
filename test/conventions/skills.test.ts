@@ -17,7 +17,7 @@
 //   its variant on the same line (ADR 0027);
 // - the list of what is shared names a lock, skill or file that is not there;
 // - `ship-spec` or `ship-issues` is no repository skill, or a Skill variant,
-//   or its SKILL.md no longer links "An issue in flight" (`flight.md`) and
+//   or is not shared with the Template, or its SKILL.md no longer links "An issue in flight" (`flight.md`) and
 //   the implementer's prompts (`implementer.md`) of ship-spec's folder;
 // - a skill, shared or not, takes a name Claude Code reserves, so it is never
 //   loaded;
@@ -194,9 +194,8 @@ describe("the Agent skills of .claude/skills/", () => {
     }
   });
 
-  // The test of .claude/shared.json reads its names whatever they are, and
-  // stays as it was: this case says which two skills the Template gets
-  // (#1118, #1120).
+  // The test of .claude/shared.json checks only that its names exist; this
+  // case names the two skills that run the Template's issues too (#1118).
   it("shares ship-spec and ship-issues with the Template", () => {
     const { skills } = JSON.parse(read(".claude/shared.json")) as {
       skills: string[];

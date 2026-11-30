@@ -145,7 +145,7 @@ flowchart TD
   implement_spec -->|"at its end"| next_step
   next_step -->|"/code-review if not run, then /ship-branch"| ship
   next_step -->|"a cleared context, then the next Ticket of the Frontier"| claim
-  next_step -->|"a cleared context, then the issues outside a spec still takeable"| ship_issues
+  next_step -->|"a cleared context, then the issues outside a spec listed takeable or waiting"| ship_issues
 ```
 
 | Node               | Details in                                                                                                                                                                                                                           |
