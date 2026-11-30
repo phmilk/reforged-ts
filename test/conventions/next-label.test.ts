@@ -61,19 +61,41 @@ describe("docs/agents/triage-labels.md", () => {
 });
 
 describe("the skills of the loop", () => {
-  // Each skill, and what it does with the label.
-  const skills: readonly [skill: string, does: string, text: string][] = [
-    ["write-spec", "applies it", "--add-label next"],
-    ["split-spec", "gives it to each Ticket", "--add-label next"],
-    ["ship-spec", "makes the worktree from `origin/next`", "origin/next"],
-    ["ship-branch", "opens the pull request against `next`", "--base next"],
-    ["next-step", "reviews against `origin/next`", "origin/next"],
+  // Each skill, what it does with the label, and the file of its folder
+  // that says so: ship-spec makes each worktree in "An issue in flight"
+  // (#1117).
+  const skills: readonly [
+    skill: string,
+    does: string,
+    text: string,
+    file: string,
+  ][] = [
+    ["write-spec", "applies it", "--add-label next", "SKILL.md"],
+    ["split-spec", "gives it to each Ticket", "--add-label next", "SKILL.md"],
+    [
+      "ship-spec",
+      "makes the worktree from `origin/next`",
+      "origin/next",
+      "flight.md",
+    ],
+    [
+      "ship-branch",
+      "opens the pull request against `next`",
+      "--base next",
+      "SKILL.md",
+    ],
+    ["next-step", "reviews against `origin/next`", "origin/next", "SKILL.md"],
   ];
 
-  it.each(skills)("%s names the label `next` and %s", (skill, _, text) => {
-    const body = read(`.claude/skills/${skill}/SKILL.md`);
+  it.each(skills)(
+    "%s names the label `next` and %s",
+    (skill, _, text, file) => {
+      const body = read(`.claude/skills/${skill}/${file}`);
 
-    expect(body, `${skill} names the label \`next\``).toMatch(NAMES_THE_LABEL);
-    expect(body, `${skill} holds ${text}`).toContain(text);
-  });
+      expect(body, `${skill} names the label \`next\``).toMatch(
+        NAMES_THE_LABEL,
+      );
+      expect(body, `${skill} holds ${text}`).toContain(text);
+    },
+  );
 });

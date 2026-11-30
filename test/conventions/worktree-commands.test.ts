@@ -99,7 +99,7 @@ describe("a git worktree add that tracks a remote-tracking branch", () => {
     const files = agentFiles();
     expect(files).toEqual(
       expect.arrayContaining([
-        ".claude/skills/ship-spec/SKILL.md",
+        ".claude/skills/ship-spec/flight.md",
         ".claude/skills/ship-spec/template-tickets.md",
         ".claude/hooks/skill-target.mjs",
         "docs/agents/development-loop.md",

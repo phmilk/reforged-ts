@@ -181,14 +181,15 @@ describe("a command of the check lock", () => {
     const files = skillAndDocFiles();
     expect(files).toEqual(
       expect.arrayContaining([
-        ".claude/skills/ship-spec/SKILL.md",
+        ".claude/skills/ship-spec/flight.md",
         "docs/agents/development-loop.md",
       ]),
     );
-    const skill = ".claude/skills/ship-spec/SKILL.md";
+    // "The check lock" lives in "An issue in flight" (#1117).
+    const flight = ".claude/skills/ship-spec/flight.md";
     expect(
-      commands(skill, read(skill)).some(({ text }) => text.includes(lock)),
-      "ship-spec's SKILL.md names the lock in a command",
+      commands(flight, read(flight)).some(({ text }) => text.includes(lock)),
+      "ship-spec's flight.md names the lock in a command",
     ).toBe(true);
     expect(
       files.flatMap((file) =>
