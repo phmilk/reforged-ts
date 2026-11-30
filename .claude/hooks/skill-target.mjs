@@ -307,7 +307,8 @@ function block(event, reason) {
 /**
  * What to run instead of implementing a blocked issue: a takeable Ticket of
  * its Spec, the command that lists them, or its blockers first; outside a
- * Spec, pnpm issues:takeable and /ship-issues, or its blockers first.
+ * Spec, pnpm issues:takeable and /ship-issues from a clone of the library,
+ * or its blockers first.
  *
  * @param {IssueRef | null} spec
  * @param {readonly string[] | null} takeable
