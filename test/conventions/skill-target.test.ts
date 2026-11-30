@@ -373,9 +373,13 @@ const BLOCKERS = [
 
 const SPEC_737 = { repository: LIBRARY, number: 737 };
 
-/** What a blocked issue outside a Spec is told to run instead, the same in both repositories. */
+/**
+ * What a blocked issue outside a Spec is told, the same in both
+ * repositories: an issue, not a Ticket, and both commands run in a clone of
+ * the library, since /ship-issues stops anywhere else.
+ */
 const OUTSIDE_A_SPEC =
-  "Run pnpm issues:takeable in a clone of the library for the issues takeable now, and /ship-issues to ship them one after another, or deliver the blockers first.";
+  "an issue is implemented once its blockers are closed (ADR 0025, .claude/hooks/skill-target.mjs). Run pnpm issues:takeable in a clone of the library for the issues takeable now, and /ship-issues from that clone to ship them one after another, or deliver the blockers first.";
 
 describe("verdict", () => {
   it("stops /implement on a Ticket with open blockers, naming them and the Tickets its Spec offers now", () => {
@@ -429,7 +433,7 @@ describe("verdict", () => {
     );
 
     expect(result.verdict === "block" && result.reason).toBe(
-      `#742 is blocked by #9 and phmilk/reforged-ts-template#5, still open: a Ticket is implemented once its blockers are closed (ADR 0025, .claude/hooks/skill-target.mjs). ${OUTSIDE_A_SPEC}`,
+      `#742 is blocked by #9 and phmilk/reforged-ts-template#5, still open: ${OUTSIDE_A_SPEC}`,
     );
   });
 
@@ -647,6 +651,9 @@ if (args[0] === "symbolic-ref") {
   process.exit(1);
 }
 `;
+
+/** gh failing as offline: no call of it answers. */
+const OFFLINE = { fail: "error connecting to api.github.com" };
 
 interface Answers {
   git?: { current: string; default: string };
@@ -1017,14 +1024,12 @@ describe("the skill-target script", () => {
   });
 
   it("lets /grill-with-docs and /write-spec through with the next-step line, asking GitHub nothing", () => {
-    const answers = { fail: "error connecting to api.github.com" };
-
-    expect(runHook(typed("/grill-with-docs #802"), answers)).toEqual({
+    expect(runHook(typed("/grill-with-docs #802"), OFFLINE)).toEqual({
       code: 0,
       output: context("UserPromptSubmit", handOver("grill-with-docs")),
       calls: [],
     });
-    expect(runHook(skillCall("write-spec"), answers)).toEqual({
+    expect(runHook(skillCall("write-spec"), OFFLINE)).toEqual({
       code: 0,
       output: context("PreToolUse", handOver("write-spec")),
       calls: [],
@@ -1032,13 +1037,12 @@ describe("the skill-target script", () => {
   });
 
   it("stops a typed Replaced skill offline, with or without an issue reference, asking GitHub nothing", () => {
-    const offline = { fail: "error connecting to api.github.com" };
     for (const [prompt, command] of [
       ["/to-spec", "/write-spec"],
       ["/to-tickets 802", "/split-spec 802"],
       ["/to-spec #802", "/write-spec #802"],
     ] as const) {
-      expect(runHook(typed(prompt), offline)).toEqual({
+      expect(runHook(typed(prompt), OFFLINE)).toEqual({
         code: 0,
         output: {
           decision: "block",
@@ -1092,7 +1096,7 @@ describe("the skill-target script", () => {
       code: 0,
       output: {
         decision: "block",
-        reason: `#1061 is blocked by #1059, still open: a Ticket is implemented once its blockers are closed (ADR 0025, .claude/hooks/skill-target.mjs). ${OUTSIDE_A_SPEC}`,
+        reason: `#1061 is blocked by #1059, still open: ${OUTSIDE_A_SPEC}`,
       },
       calls: [
         "repo view --json nameWithOwner --jq .nameWithOwner",
@@ -1111,7 +1115,7 @@ describe("the skill-target script", () => {
         hookSpecificOutput: {
           hookEventName: "PreToolUse",
           permissionDecision: "deny",
-          permissionDecisionReason: `${TEMPLATE}#131 is blocked by phmilk/reforged-ts#1059, still open: a Ticket is implemented once its blockers are closed (ADR 0025, .claude/hooks/skill-target.mjs). ${OUTSIDE_A_SPEC}`,
+          permissionDecisionReason: `${TEMPLATE}#131 is blocked by phmilk/reforged-ts#1059, still open: ${OUTSIDE_A_SPEC}`,
         },
       },
       calls: ["api graphql --input -"],
@@ -1120,14 +1124,12 @@ describe("the skill-target script", () => {
   });
 
   it("lets /ship-issues through with no line, reading no issue, with or without numbers", () => {
-    const offline = { fail: "error connecting to api.github.com" };
-
     for (const input of [
       typed("/ship-issues"),
       typed("/ship-issues 1061 1086"),
       skillCall("ship-issues", `${TEMPLATE}#131`),
     ]) {
-      expect(runHook(input, offline)).toEqual({
+      expect(runHook(input, OFFLINE)).toEqual({
         code: 0,
         output: null,
         calls: [],
@@ -1136,15 +1138,14 @@ describe("the skill-target script", () => {
   });
 
   it("stops /ship-spec and /ship-issues at once and offline in a clone without the library's release package, typed or through the Skill tool", () => {
-    const offline = { fail: "error connecting to api.github.com" };
     const clone = templateClone();
 
-    expect(runHook(typed("/ship-issues"), offline, clone)).toEqual({
+    expect(runHook(typed("/ship-issues"), OFFLINE, clone)).toEqual({
       code: 0,
       output: { decision: "block", reason: SHIP_ISSUES_LIBRARY_ONLY },
       calls: [],
     });
-    expect(runHook(skillCall("ship-issues", "131"), offline, clone)).toEqual({
+    expect(runHook(skillCall("ship-issues", "131"), OFFLINE, clone)).toEqual({
       code: 0,
       output: {
         hookSpecificOutput: {
@@ -1155,12 +1156,12 @@ describe("the skill-target script", () => {
       },
       calls: [],
     });
-    expect(runHook(typed("/ship-spec 90"), offline, clone)).toEqual({
+    expect(runHook(typed("/ship-spec 90"), OFFLINE, clone)).toEqual({
       code: 0,
       output: { decision: "block", reason: SHIP_SPEC_LIBRARY_ONLY },
       calls: [],
     });
-    expect(runHook(skillCall("ship-spec"), offline, clone)).toEqual({
+    expect(runHook(skillCall("ship-spec"), OFFLINE, clone)).toEqual({
       code: 0,
       output: {
         hookSpecificOutput: {
@@ -1174,7 +1175,6 @@ describe("the skill-target script", () => {
   });
 
   it("lets the skill run with a one-line warning when gh fails, on both events", () => {
-    const answers = { fail: "error connecting to api.github.com" };
     const warning = {
       systemMessage:
         "The skill-target check could not read GitHub (error connecting to api.github.com); the skill runs, and the claim check still holds the rule on its pull request.",
@@ -1185,7 +1185,7 @@ describe("the skill-target script", () => {
       "ends every implement with /ship-branch",
     ) as unknown;
 
-    expect(runHook(typed("/implement 742"), answers)).toMatchObject({
+    expect(runHook(typed("/implement 742"), OFFLINE)).toMatchObject({
       code: 0,
       output: {
         ...warning,
@@ -1195,12 +1195,12 @@ describe("the skill-target script", () => {
         },
       },
     });
-    expect(runHook(skillCall("split-spec", "742"), answers)).toEqual({
+    expect(runHook(skillCall("split-spec", "742"), OFFLINE)).toEqual({
       code: 0,
       output: { ...warning, ...context("PreToolUse", handOver("split-spec")) },
       calls: expect.any(Array) as unknown,
     });
-    expect(runHook(skillCall("implement", "742"), answers)).toMatchObject({
+    expect(runHook(skillCall("implement", "742"), OFFLINE)).toMatchObject({
       code: 0,
       output: {
         ...warning,

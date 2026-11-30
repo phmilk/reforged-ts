@@ -21,8 +21,9 @@
 // - /implement names an open issue with an open blocker: the blockers, and
 //   the Tickets its Spec offers now, read with spec:frontier's own query and
 //   rules; for an issue outside a Spec, pnpm issues:takeable, run in a
-//   clone of the library for the issues takeable now, and /ship-issues,
-//   the same sentence in the Template, the command never imported;
+//   clone of the library for the issues takeable now, and /ship-issues
+//   from that clone, the same sentence in the Template, the command never
+//   imported;
 // - /implement, /implement-spec or /ship-spec names an open Spec with no
 //   sub-issue: /split-spec first;
 // - /split-spec names a Spec with Tickets and a Coverage table: nothing to
@@ -54,9 +55,8 @@
 // fails it lets the skill run with a one-line warning and its line, since
 // the claim check still holds the rule on the pull request. requestOf,
 // issueRefOf, verdict, libraryOnlyVerdict, replacedVerdict and passOutput
-// are pure; the rest
-// reads GitHub through `gh` and the branches through `git`, and prints the
-// event's output. It always exits 0.
+// are pure; the rest reads GitHub through `gh` and the branches through
+// `git`, and prints the event's output. It always exits 0.
 //
 // Dependency-free: it runs on the Node that runs the session, before any
 // `pnpm install`. Both repositories run it (.claude/shared.json, ADR 0024).
@@ -160,15 +160,15 @@ const HAND_OVERS = ["grill-with-docs", "write-spec", "split-spec"];
 const WORKING = ["implement", "implement-spec", "ship-spec"];
 
 /**
- * The skills that run from a clone of the library only, each with what its
- * commands are, as the reason says them: they live in the library's release
- * package, release/src/ (#1101).
+ * The skills that run from a clone of the library only, each with the
+ * commands it runs that live in the library's release package, release/src/
+ * (#1101).
  *
- * @type {Readonly<Partial<Record<Skill, string>>>}
+ * @type {Readonly<Partial<Record<Skill, readonly string[]>>>}
  */
-const LIBRARY_ONLY = {
-  "ship-spec": "pnpm spec:frontier and pnpm spec:check live",
-  "ship-issues": "pnpm issues:takeable lives",
+const LIBRARY_COMMANDS = {
+  "ship-spec": ["pnpm spec:frontier", "pnpm spec:check"],
+  "ship-issues": ["pnpm issues:takeable"],
 };
 
 const SOURCE = "ADR 0025, .claude/hooks/skill-target.mjs";
@@ -318,7 +318,7 @@ function insteadOfBlocked(spec, takeable, home) {
   // now lives in the library, so the sentence is the same in the Template,
   // and the check never imports it.
   if (spec === null) {
-    return "Run pnpm issues:takeable in a clone of the library for the issues takeable now, and /ship-issues to ship them one after another, or deliver the blockers first.";
+    return "Run pnpm issues:takeable in a clone of the library for the issues takeable now, and /ship-issues from that clone to ship them one after another, or deliver the blockers first.";
   }
   if (takeable === null) {
     return `Run pnpm spec:frontier ${String(spec.number)}${repositoryArg(spec, home)} in a clone of the library for the Tickets to take instead, or deliver the blockers first.`;
@@ -361,9 +361,10 @@ export function verdict(request, issue, takeable, home) {
     const blockers = andList(
       issue.openBlockers.map((ref) => refName(ref, home)),
     );
+    const work = issue.spec === null ? "an issue" : "a Ticket";
     return block(
       request.event,
-      `${name} is blocked by ${blockers}, still open: a Ticket is implemented once its blockers are closed (${SOURCE}). ${insteadOfBlocked(issue.spec, takeable, home)}`,
+      `${name} is blocked by ${blockers}, still open: ${work} is implemented once its blockers are closed (${SOURCE}). ${insteadOfBlocked(issue.spec, takeable, home)}`,
     );
   }
   if (WORKING.includes(skill) && issue.isSpec && issue.subIssues === 0) {
@@ -399,12 +400,13 @@ export function verdict(request, issue, takeable, home) {
  * @returns {Verdict}
  */
 export function libraryOnlyVerdict(request, libraryClone) {
-  const commands = LIBRARY_ONLY[request.skill];
+  const commands = LIBRARY_COMMANDS[request.skill];
   if (libraryClone || commands === undefined) return { verdict: "pass" };
   const skill = `/${request.skill}`;
+  const live = commands.length === 1 ? "lives" : "live";
   return block(
     request.event,
-    `${skill} runs only from a clone of the library, phmilk/reforged-ts: this clone has no release/src/, where ${commands} (#1101, .claude/hooks/skill-target.mjs). Run ${skill} from the library's clone; it works a Template issue in the Template's checkout beside that clone.`,
+    `${skill} runs only from a clone of the library, phmilk/reforged-ts: this clone has no release/src/, where ${andList(commands)} ${live} (#1101, .claude/hooks/skill-target.mjs). Run ${skill} from the library's clone; it works a Template issue in the Template's checkout beside that clone.`,
   );
 }
 
