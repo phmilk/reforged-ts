@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CRITERIA_MARKER, MARKER, SPEC_MARKER } from "../src/claim-check.js";
+import {
+  CRITERIA_MARKER,
+  main,
+  MARKER,
+  SPEC_MARKER,
+} from "../src/claim-check.js";
 import { repositoryRoot } from "../src/workspace.js";
 import { tempDir, writeText } from "./support/workspace.js";
 
@@ -1225,8 +1230,8 @@ describe("claim-check issue, an edit (#1084)", () => {
         "- #12, a Ticket: its body edited; the check of #34 runs again.\n" +
         "- #12, a Ticket: its body edited; #35 is a bot's, outside the check.\n" +
         "- #12, a Ticket: its body edited; #36 has no run of the check on its head: push to it, or edit it, to run one.\n",
-      // The workflow's job rerun starts it again.
-      output: "rerun=900\n",
+      // The workflow's job rerun starts it again, with its pull request.
+      output: "rerun=34:900\n",
     });
     expect(sent()).toEqual([
       [`GET ${ISSUES}/12`, undefined],
@@ -1311,13 +1316,162 @@ describe("claim-check issue, an edit (#1084)", () => {
   });
 });
 
+describe("claim-check rerun (#1124)", () => {
+  /** The list of the runs of workflow 55 on `head`, newest first. */
+  const runs = (head: string) =>
+    `GET /repos/${REPOSITORY}/actions/workflows/55/runs?event=pull_request_target&head_sha=${head}&per_page=1`;
+
+  /** Answers that run `id` ended, and that pull request `number` is open on `head`. */
+  function answerEnded(id: number, number: number, head: string): void {
+    answers.rest[`GET /repos/${REPOSITORY}/actions/runs/${String(id)}`] = {
+      status: 200,
+      body: { id, status: "completed", workflow_id: 55 },
+    };
+    answers.rest[`GET /repos/${REPOSITORY}/pulls/${String(number)}`] = {
+      status: 200,
+      body: { number, state: "open", head: { sha: head } },
+    };
+  }
+
+  it("runs again a named run that is still the newest of its pull request's head, and never one a newer run replaced", async () => {
+    answerEnded(900, 34, HEAD_34);
+    // #1121: run 950 of the same head, started by an edit of the pull
+    // request after the Ticket's edit, replaced run 900.
+    answers.rest[runs(HEAD_34)] = {
+      status: 200,
+      body: { workflow_runs: [{ id: 950, status: "completed" }] },
+    };
+    answerEnded(901, 36, HEAD_36);
+    answers.rest[runs(HEAD_36)] = {
+      status: 200,
+      body: { workflow_runs: [{ id: 901, status: "completed" }] },
+    };
+    answers.rest[`POST /repos/${REPOSITORY}/actions/runs/901/rerun`] = {
+      status: 201,
+      body: {},
+    };
+
+    const result = await run(["rerun"], {}, { RUNS: "34:900,36:901" });
+
+    expect(result).toEqual({
+      code: 0,
+      stdout:
+        "- #34: run 900 was replaced by run 950, which started after the edit and read the edited body; not run again.\n" +
+        "- #36: run 901, the newest on its head, runs again.\n",
+      stderr: "",
+      summary:
+        "## Claim check\n\n" +
+        "- #34: run 900 was replaced by run 950, which started after the edit and read the edited body; not run again.\n" +
+        "- #36: run 901, the newest on its head, runs again.\n",
+      output: "",
+    });
+    // The newest run is read once the named run ended, right before the
+    // re-run: never a re-run of run 900.
+    expect(sent()).toEqual([
+      [`GET /repos/${REPOSITORY}/actions/runs/900`, undefined],
+      [`GET /repos/${REPOSITORY}/pulls/34`, undefined],
+      [runs(HEAD_34), undefined],
+      [`GET /repos/${REPOSITORY}/actions/runs/901`, undefined],
+      [`GET /repos/${REPOSITORY}/pulls/36`, undefined],
+      [runs(HEAD_36), undefined],
+      [`POST /repos/${REPOSITORY}/actions/runs/901/rerun`, undefined],
+    ]);
+  });
+
+  it("warns on a run GitHub will not run again, or cannot read, and goes on to the next, exit 0", async () => {
+    // Run 900 unknown: its GET answers 404.
+    answerEnded(901, 36, HEAD_36);
+    answers.rest[runs(HEAD_36)] = {
+      status: 200,
+      body: { workflow_runs: [{ id: 901, status: "completed" }] },
+    };
+    answers.rest[`POST /repos/${REPOSITORY}/actions/runs/901/rerun`] = {
+      status: 403,
+      body: { message: "Unable to retry this workflow run" },
+    };
+
+    const result = await run(["rerun"], {}, { RUNS: "34:900,36:901" });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      `::warning title=Claim check not run again::Run 900 of #34: GET /repos/${REPOSITORY}/actions/runs/900 answered 404 Not Found. Push to the pull request, or edit it, to run the check.\n` +
+        "- #36: run 901, the newest on its head, runs again.\n" +
+        `::warning title=Claim check not run again::Run 901 of #36: POST /repos/${REPOSITORY}/actions/runs/901/rerun answered 403 Unable to retry this workflow run. Push to the pull request, or edit it, to run the check.\n`,
+    );
+    expect(sent().at(-1)).toEqual([
+      `POST /repos/${REPOSITORY}/actions/runs/901/rerun`,
+      undefined,
+    ]);
+  });
+
+  it("waits for a run still going to end before it reads the newest run of the head", async () => {
+    // In process, so that the wait is a recorded sleep and not five seconds.
+    const statuses = ["queued", "in_progress", "completed"];
+    const fetcher: typeof fetch = (input, init) => {
+      const path = String(input).slice(base.length);
+      if (path === `/repos/${REPOSITORY}/actions/runs/900`) {
+        const status = statuses.shift() ?? "completed";
+        return Promise.resolve(
+          Response.json({ id: 900, status, workflow_id: 55 }),
+        );
+      }
+      return fetch(input, init);
+    };
+    answerEnded(900, 34, HEAD_34);
+    answers.rest[runs(HEAD_34)] = {
+      status: 200,
+      body: { workflow_runs: [{ id: 950, status: "in_progress" }] },
+    };
+    const slept: number[] = [];
+    const stdout: string[] = [];
+
+    const code = await main(
+      ["rerun"],
+      { stdout: (text) => stdout.push(text), stderr: () => undefined },
+      {
+        env: {
+          GITHUB_TOKEN: "t0k",
+          GITHUB_REPOSITORY: REPOSITORY,
+          GITHUB_EVENT_PATH: "unread.json",
+          GITHUB_API_URL: base,
+          RUNS: "34:900",
+        },
+        fetcher,
+        sleep: (milliseconds) => {
+          slept.push(milliseconds);
+          return Promise.resolve();
+        },
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(slept).toEqual([5000, 5000]);
+    expect(stdout).toEqual([
+      "- #34: run 900 was replaced by run 950, which started after the edit and read the edited body; not run again.\n",
+    ]);
+  });
+
+  it("exits 1, before any request, on runs not named as pull request:run", async () => {
+    for (const runs of ["", "900", "34:900,", "34:x"]) {
+      const result = await run(["rerun"], {}, { RUNS: runs });
+
+      expect(result.code).toBe(1);
+      expect(result.stderr).toBe(
+        "RUNS does not name the runs to start again as <pull request>:<run>, comma-separated.\n",
+      );
+    }
+    expect(received).toEqual([]);
+  });
+});
+
 describe("claim-check", () => {
   it("prints the usage and exits 2 without a mode, before any request", async () => {
     for (const args of [[], ["bogus"], ["issue", "--extra"]]) {
       expect(await run(args)).toEqual({
         code: 2,
         stdout: "",
-        stderr: "Usage: node release/src/claim-check.ts <pull-request|issue>\n",
+        stderr:
+          "Usage: node release/src/claim-check.ts <pull-request|issue|rerun>\n",
         summary: "",
         output: "",
       });

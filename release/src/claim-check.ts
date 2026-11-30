@@ -16,20 +16,23 @@
  * line, fails the check, named in a comment on the pull request under
  * `CRITERIA_MARKER` (#792, #1084); since those criteria live in the
  * Ticket's body, an edit of that body starts again the check of each open
- * pull request that closes it. The protocol is
+ * pull request that closes it, from the workflow's job rerun, which starts
+ * a run again only while it is the newest on its pull request's head
+ * (#1124). The protocol is
  * `docs/agents/issue-tracker.md`, "Claim"; the texts are the spec's (#529),
  * the logins filled at run time, those of a Ticket's Spec follow ADR 0023,
  * and those of a Spec and of a blocker carry the rules of ADR 0025.
  * `planPullRequest`, `planIssue` and `planEdit` are pure: the event and the
  * fetched state in; the verdict, the assignments, the comment upserts, the
- * runs to start again, the summary lines and the exit code out. `main`
+ * runs to start again, the summary lines and the exit code out; so is
+ * `planRerun`, the job rerun's pick of a run. `main`
  * reads the state through the GitHub API with the token of the
  * environment and applies the plan.
  *
  * Self-contained on purpose: Node built-ins only and erasable syntax only
  * (no enum, no namespace, no parameter property), so that Node 24 runs it
  * from a checkout with no install and no build, as the workflow does:
- * `node release/src/claim-check.ts <pull-request|issue>`. Of the other
+ * `node release/src/claim-check.ts <pull-request|issue|rerun>`. Of the other
  * release scripts it imports `issue-markdown.ts` and `closing-keywords.ts`
  * alone, self-contained in the same way and named by their `.ts` files,
  * which Node runs and the build rewrites
@@ -48,7 +51,8 @@ import { pathToFileURL } from "node:url";
 import { closingReferences, NEXT_BRANCH } from "./closing-keywords.ts";
 import { criteriaOf, gapsOf } from "./issue-markdown.ts";
 
-const USAGE = "Usage: node release/src/claim-check.ts <pull-request|issue>\n";
+const USAGE =
+  "Usage: node release/src/claim-check.ts <pull-request|issue|rerun>\n";
 
 /** The hidden marker that opens the check's sticky comment. */
 export const MARKER = "<!-- claim-check -->";
@@ -737,10 +741,20 @@ export interface EditInput {
   pullRequests: readonly EditedPullRequest[];
 }
 
+/**
+ * A run of the check the edit branch names for the job rerun, with the
+ * pull request whose head it ran on, which the job reads again when it
+ * re-runs (#1124).
+ */
+export interface NamedRun {
+  pullRequest: number;
+  run: number;
+}
+
 /** The edit branch's plan: a `Plan`, and the runs to start again. */
 export interface EditPlan extends Plan {
-  /** The runs of the check to start again, by id, each once. */
-  reruns: number[];
+  /** The runs of the check to start again, each run once. */
+  reruns: NamedRun[];
 }
 
 /**
@@ -757,7 +771,7 @@ export function planEdit(input: EditInput): EditPlan {
   const { issue, bodyChanged, isTicket, pullRequests } = input;
   const n = String(issue);
   const summary: string[] = [];
-  const reruns: number[] = [];
+  const reruns: NamedRun[] = [];
   const prefix = `- #${n}, a Ticket: its body edited;`;
   if (!bodyChanged) {
     summary.push(`- #${n}: edited, its body unchanged; nothing to run again.`);
@@ -777,7 +791,10 @@ export function planEdit(input: EditInput): EditPlan {
           `${prefix} ${number} has no run of the check on its head: push to it, or edit it, to run one.`,
         );
       } else {
-        if (!reruns.includes(pullRequest.run)) reruns.push(pullRequest.run);
+        const { run } = pullRequest;
+        if (!reruns.some((named) => named.run === run)) {
+          reruns.push({ pullRequest: pullRequest.number, run });
+        }
         summary.push(`${prefix} the check of ${number} runs again.`);
       }
     }
@@ -789,6 +806,64 @@ export function planEdit(input: EditInput): EditPlan {
     summary,
     exitCode: 0,
     reruns,
+  };
+}
+
+/** What the job rerun reads of a named run's pull request, once that run ended. */
+export interface RerunInput extends NamedRun {
+  /** Whether the pull request is still open. */
+  open: boolean;
+  /**
+   * The newest run of the check on the pull request's head, read now, not
+   * when the edit branch named the run; `null` when the head has none.
+   */
+  newest: number | null;
+}
+
+/** The rerun mode's verdict on one named run. */
+export interface RerunPlan {
+  /** Whether to start the run again. */
+  rerun: boolean;
+  /** The job summary's line. */
+  summary: string;
+}
+
+/**
+ * The rerun mode's verdict on one run the edit branch named, read once it
+ * ended (#1124): it runs again only while it is the newest run of the
+ * check on its pull request's head. A newer run, of the same head or of a
+ * head pushed since, started after the edit branch named this one, so
+ * after the edit, and read the edited body; re-running the older one would
+ * join the pull request's concurrency group and cancel it, leaving the
+ * newest `claim / check` of the head cancelled and the merge blocked. A
+ * head with no run yet will get one that reads the edited body, and a
+ * pull request closed since needs no check.
+ */
+export function planRerun(input: RerunInput): RerunPlan {
+  const { pullRequest, run, open, newest } = input;
+  const number = `#${String(pullRequest)}`;
+  const id = String(run);
+  if (!open) {
+    return {
+      rerun: false,
+      summary: `- ${number}: closed since the edit; run ${id} is not run again.`,
+    };
+  }
+  if (newest === null) {
+    return {
+      rerun: false,
+      summary: `- ${number}: its head has no run of the check yet, which will read the edited body; run ${id} is not run again.`,
+    };
+  }
+  if (newest !== run) {
+    return {
+      rerun: false,
+      summary: `- ${number}: run ${id} was replaced by run ${String(newest)}, which started after the edit and read the edited body; not run again.`,
+    };
+  }
+  return {
+    rerun: true,
+    summary: `- ${number}: run ${id}, the newest on its head, runs again.`,
   };
 }
 
@@ -1600,6 +1675,49 @@ async function readLatestRun(
   return id;
 }
 
+/** The time between two reads of a run still going, in milliseconds. */
+const RUN_POLL_INTERVAL = 5000;
+
+/**
+ * Waits for run `run` to end, read every `RUN_POLL_INTERVAL` through
+ * `sleep`, since a run still going cannot be re-run and may have read the
+ * body before the edit; resolves with the id of its workflow. The job's
+ * `timeout-minutes` bounds the wait.
+ */
+async function waitForRun(
+  api: Api,
+  repository: string,
+  run: number,
+  sleep: (milliseconds: number) => Promise<unknown>,
+): Promise<number> {
+  const path = `/repos/${repository}/actions/runs/${String(run)}`;
+  for (;;) {
+    const { body } = await rest(api, "GET", path, undefined, [200]);
+    const workflow = at(body, "workflow_id");
+    if (typeof workflow !== "number") {
+      throw new ClaimCheckError(`GET ${path} answered no workflow_id.`);
+    }
+    if (at(body, "status") === "completed") return workflow;
+    await sleep(RUN_POLL_INTERVAL);
+  }
+}
+
+/** Whether pull request `number` is open, and the commit of its head. */
+async function readPullRequestHead(
+  api: Api,
+  repository: string,
+  number: number,
+): Promise<{ open: boolean; head: string }> {
+  const path = `/repos/${repository}/pulls/${String(number)}`;
+  const { body } = await rest(api, "GET", path, undefined, [200]);
+  const state = at(body, "state");
+  const head = at(body, "head", "sha");
+  if (typeof state !== "string" || typeof head !== "string") {
+    throw new ClaimCheckError(`GET ${path} answered no state or head.`);
+  }
+  return { open: state === "open", head };
+}
+
 /**
  * The label of a Spec, as `to-spec` and `write-spec` set it. A copy of the
  * one `repo-settings.ts` declares, since this script imports nothing; a
@@ -1719,6 +1837,8 @@ export const PROCESS_OUTPUT: Output = {
 export interface Context {
   env: Readonly<Record<string, string | undefined>>;
   fetcher: typeof fetch;
+  /** The rerun mode's wait between two reads of a run; a timer by default. */
+  sleep?: (milliseconds: number) => Promise<unknown>;
 }
 
 /** The environment variable GitHub Actions names the job summary file in. */
@@ -1985,11 +2105,93 @@ async function checkIssue(
   });
 }
 
+/** The variable the job rerun names the runs to start again in. */
+const RUNS_VARIABLE = "RUNS";
+
 /**
- * Runs the mode `args[0]` names (`pull-request` or `issue`) on the event
- * of `GITHUB_EVENT_PATH`, in `GITHUB_REPOSITORY`, with `GITHUB_TOKEN`,
- * through the API at `GITHUB_API_URL`; writes a line per issue, or the
- * error that stopped it, to the job summary when `GITHUB_STEP_SUMMARY`
+ * The runs of `RUNS`, as the edit branch wrote them to its output `rerun`:
+ * `<pull request>:<run>`, comma-separated.
+ */
+function namedRunsOf(
+  env: Readonly<Record<string, string | undefined>>,
+): NamedRun[] {
+  const value = variable(env, RUNS_VARIABLE);
+  if (value === undefined || !/^\d+:\d+(?:,\d+:\d+)*$/.test(value)) {
+    throw new ClaimCheckError(
+      `${RUNS_VARIABLE} does not name the runs to start again as <pull request>:<run>, comma-separated.`,
+    );
+  }
+  return value.split(",").map((pair) => {
+    const [pullRequest, run] = pair.split(":");
+    return { pullRequest: Number(pullRequest), run: Number(run) };
+  });
+}
+
+/**
+ * The rerun mode, the job rerun's one step (#1124): each run of `RUNS`
+ * waited for until it ends, then its pull request's head and the newest
+ * run of the check on it read, and the run started again only while it is
+ * that newest run (`planRerun`). It reads no event value. A run it cannot
+ * read or GitHub will not re-run (past 30 days, started meanwhile by an
+ * edit of another Ticket, an error of the API) is a warning, and it goes
+ * on to the next: the job is no required check, so it always exits 0.
+ */
+async function rerunMode(
+  api: Api,
+  settings: Settings,
+  context: Context,
+  output: Output,
+): Promise<number> {
+  const named = namedRunsOf(context.env);
+  const sleep =
+    context.sleep ??
+    ((milliseconds: number) =>
+      new Promise((resolve) => {
+        setTimeout(resolve, milliseconds);
+      }));
+  const { repository } = settings;
+  const summary: string[] = [];
+  for (const { pullRequest, run } of named) {
+    try {
+      const workflow = await waitForRun(api, repository, run, sleep);
+      const { open, head } = await readPullRequestHead(
+        api,
+        repository,
+        pullRequest,
+      );
+      const newest = open
+        ? await readLatestRun(api, repository, workflow, head)
+        : null;
+      const plan = planRerun({ pullRequest, run, open, newest });
+      output.stdout(`${plan.summary}\n`);
+      summary.push(plan.summary);
+      if (plan.rerun) {
+        await rest(
+          api,
+          "POST",
+          `/repos/${repository}/actions/runs/${String(run)}/rerun`,
+          undefined,
+          [201],
+        );
+      }
+    } catch (error) {
+      const message = `Run ${String(run)} of #${String(pullRequest)}: ${errorMessage(error)}`;
+      output.stdout(
+        `::warning title=Claim check not run again::${message} Push to the pull request, or edit it, to run the check.\n`,
+      );
+      summary.push(`- ${message}`);
+    }
+  }
+  await appendSummary(context.env, `## Claim check\n\n${summary.join("\n")}\n`);
+  return 0;
+}
+
+/**
+ * Runs the mode `args[0]` names (`pull-request`, `issue` or `rerun`), in
+ * `GITHUB_REPOSITORY`, with `GITHUB_TOKEN`, through the API at
+ * `GITHUB_API_URL`: the first two on the event of `GITHUB_EVENT_PATH`,
+ * `rerun` on the runs of `RUNS` (`rerunMode`). Writes a line per issue, or
+ * the error that stopped it, to the job summary when `GITHUB_STEP_SUMMARY`
  * names one, and the issues it assigned to the step output `assigned`, and
  * the runs it starts again on a Ticket's edit to `rerun`, when
  * `GITHUB_OUTPUT` names the file. The issue mode takes the edit branch on
@@ -2003,18 +2205,25 @@ export async function main(
   context: Context = { env: process.env, fetcher: fetch },
 ): Promise<number> {
   const mode = args.at(0);
-  if (args.length !== 1 || (mode !== "pull-request" && mode !== "issue")) {
+  if (
+    args.length !== 1 ||
+    (mode !== "pull-request" && mode !== "issue" && mode !== "rerun")
+  ) {
     output.stderr(USAGE);
     return 2;
   }
   try {
     const settings = settingsOf(context.env);
+    if (mode === "rerun") {
+      const api = gitHubApi(settings.base, settings.token, context.fetcher);
+      return await rerunMode(api, settings, context, output);
+    }
     const event: unknown = JSON.parse(
       await readFile(settings.eventPath, "utf8"),
     );
     const api = gitHubApi(settings.base, settings.token, context.fetcher);
     let plan: Plan;
-    let reruns: number[] = [];
+    let reruns: NamedRun[] = [];
     if (mode === "pull-request") {
       plan = await checkPullRequest(api, settings, event);
     } else if (at(event, "action") === "edited") {
@@ -2037,7 +2246,15 @@ export async function main(
     }
     // The workflow's job rerun starts these again, with actions: write.
     if (reruns.length > 0) {
-      await setOutput(context.env, RERUN_OUTPUT, reruns.join(","));
+      await setOutput(
+        context.env,
+        RERUN_OUTPUT,
+        reruns
+          .map(
+            ({ pullRequest, run }) => `${String(pullRequest)}:${String(run)}`,
+          )
+          .join(","),
+      );
     }
     await appendSummary(
       context.env,
