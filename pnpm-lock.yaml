@@ -317,7 +317,7 @@ catalogs:
       version: 8.74.0
     typescript-to-lua:
       specifier: ^1.37.1
-      version: 1.37.3
+      version: 1.37.5
     vite:
       specifier: ^8.3.5
       version: 8.3.8
@@ -469,7 +469,7 @@ importers:
         version: 6.0.2
       typescript-to-lua:
         specifier: 'catalog:'
-        version: 1.37.3(typescript@6.0.2)
+        version: 1.37.5(typescript@6.0.2)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.4)(vite@8.3.8(@types/node@24.19.4)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
@@ -499,7 +499,7 @@ importers:
         version: 6.0.2
       typescript-to-lua:
         specifier: 'catalog:'
-        version: 1.37.3(typescript@6.0.2)
+        version: 1.37.5(typescript@6.0.2)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.4)(vite@8.3.8(@types/node@24.19.4)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
@@ -563,7 +563,7 @@ importers:
         version: 6.0.2
       typescript-to-lua:
         specifier: 'catalog:'
-        version: 1.37.3(typescript@6.0.2)
+        version: 1.37.5(typescript@6.0.2)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.4)(vite@8.3.8(@types/node@24.19.4)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
@@ -590,7 +590,7 @@ importers:
         version: 6.0.2
       typescript-to-lua:
         specifier: 'catalog:'
-        version: 1.37.3(typescript@6.0.2)
+        version: 1.37.5(typescript@6.0.2)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.4)(vite@8.3.8(@types/node@24.19.4)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
@@ -612,7 +612,7 @@ importers:
         version: 6.0.2
       typescript-to-lua:
         specifier: 'catalog:'
-        version: 1.37.3(typescript@6.0.2)
+        version: 1.37.5(typescript@6.0.2)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.4)(vite@8.3.8(@types/node@24.19.4)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
@@ -642,7 +642,7 @@ importers:
         version: 6.0.2
       typescript-to-lua:
         specifier: 'catalog:'
-        version: 1.37.3(typescript@6.0.2)
+        version: 1.37.5(typescript@6.0.2)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -7606,8 +7606,8 @@ packages:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
 
-  typescript-to-lua@1.37.3:
-    resolution: {integrity: sha512-w0V2ysaBMfoJq1rlDwl+gv+EmSvaAZtMgSl3xb0uj63wR2m5FezNHk+wHJeL+2JuRilOJHa5GB6c+dooCKme1g==}
+  typescript-to-lua@1.37.5:
+    resolution: {integrity: sha512-7Ec9cgreArR/h6aszCgJ3z67e//o6OAQCL86XSoWsTZgDXhUdV7nrk51v1AzRC+yMH5Im944G9NrlzkQlxG4FQ==}
     engines: {node: '>=16.10.0'}
     hasBin: true
     peerDependencies:
@@ -16639,7 +16639,7 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  typescript-to-lua@1.37.3(typescript@6.0.2):
+  typescript-to-lua@1.37.5(typescript@6.0.2):
     dependencies:
       '@typescript-to-lua/language-extensions': 1.19.0
       enhanced-resolve: 5.8.2
