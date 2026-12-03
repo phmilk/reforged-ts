@@ -77,7 +77,7 @@ catalog:
   # Changesets drives the versions and the changelogs (#46, ADR 0009); the
   # GitHub generator links each entry to its pull request and its author.
   "@changesets/cli": ^3.0.3
-  "@changesets/changelog-github": ^1.0.1
+  "@changesets/changelog-github": ^2.0.0
   # The docs site (#40, ADR 0005). Docusaurus checks that its packages share
   # one version, so they are pinned together and move together.
   "@docusaurus/core": 3.10.2
