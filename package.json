@@ -66,7 +66,7 @@
     "closing-pull-requests": "node release/src/closing-pull-requests.ts",
     "issues:takeable": "node release/src/issues-takeable.ts",
     "github-app": "pnpm --filter reforged-ts-release github-app",
-    "renovate:check": "pnpm --package=renovate@44.263.4 dlx renovate-config-validator --strict",
+    "renovate:check": "pnpm --package=renovate@45.15.3 dlx renovate-config-validator --strict",
     "check": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run typings:check && pnpm run builtins:check && pnpm run diagrams:check && pnpm run test && pnpm run coverage:report && pnpm run docs:audit"
   },
   "devDependencies": {
