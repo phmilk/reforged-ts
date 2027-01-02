@@ -116,7 +116,7 @@ catalog:
   # version being read, and llms.txt, llms-full.txt and a Markdown copy of
   # each page per docs version.
   "@easyops-cn/docusaurus-search-local": ^0.55.3
-  docusaurus-plugin-llms: 0.6.0
+  docusaurus-plugin-llms: 0.7.0
 
 packageExtensions:
   # docusaurus-plugin-llms' declarations import @docusaurus/types, which it
